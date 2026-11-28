@@ -22,6 +22,7 @@ RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
 API_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 API_TAGS = f"https://api.github.com/repos/{GITHUB_REPO}/tags"
 REQUEST_TIMEOUT = 10  # seconds
+IS_WINDOWS = os.name == "nt"
 
 
 def parse_version(text: str) -> tuple[int, ...]:
@@ -99,7 +100,7 @@ def check_latest(current: str = APP_VERSION, timeout: int = REQUEST_TIMEOUT) -> 
 def _pick_installer_asset(assets: list, windows: bool | None = None) -> dict | None:
     """Pick the download for this platform (Windows setup, Linux tarball)."""
     if windows is None:
-        windows = os.name == "nt"
+        windows = IS_WINDOWS
     if not windows:
         for a in assets:
             if (a.get("name") or "").lower().endswith((".tar.gz", ".tgz")):
@@ -114,7 +115,7 @@ def _pick_installer_asset(assets: list, windows: bool | None = None) -> dict | N
 
 def auto_install_supported() -> bool:
     """True when Rakez can replace itself (the Windows installer flow)."""
-    return os.name == "nt"
+    return IS_WINDOWS
 
 
 def download_installer(url: str, dest_dir: str | Path, filename: str = "",
@@ -171,7 +172,7 @@ def run_installer(path: str | Path, delay_seconds: int = 3) -> bool:
         path = str(path)
         if not Path(path).exists():
             return False
-        if os.name != "nt":
+        if not IS_WINDOWS:
             # Linux: the downloaded tarball/.deb must be applied by the user
             # (Rakez cannot safely replace a running one-file binary).
             return False

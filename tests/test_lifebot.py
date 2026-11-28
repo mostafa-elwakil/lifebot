@@ -466,6 +466,7 @@ def test_check_latest_never_crashes(monkeypatch):
 
 def test_check_latest_exposes_installer_asset(monkeypatch):
     import core.updater as up
+    monkeypatch.setattr(up, "IS_WINDOWS", True)
 
     class Resp:
         status_code = 200
@@ -489,6 +490,30 @@ def test_check_latest_exposes_installer_asset(monkeypatch):
     assert info["asset_name"] == "Rakez-Setup-2.0.4.exe"  # setup wins over plain exe
     assert info["asset_url"].endswith("Rakez-Setup-2.0.4.exe")
     assert info["asset_size"] == 133000000
+
+
+def test_check_latest_picks_tarball_on_linux(monkeypatch):
+    import core.updater as up
+    monkeypatch.setattr(up, "IS_WINDOWS", False)
+
+    class Resp:
+        status_code = 200
+        def json(self):
+            return {
+                "tag_name": "v2.4.1",
+                "assets": [
+                    {"name": "Rakez-Setup-2.4.1.exe", "size": 1,
+                     "browser_download_url": "https://x/Rakez-Setup-2.4.1.exe"},
+                    {"name": "Rakez-2.4.1-linux-x86_64.tar.gz", "size": 2,
+                     "browser_download_url": "https://x/Rakez-2.4.1-linux-x86_64.tar.gz"},
+                ],
+            }
+
+    monkeypatch.setattr(up.requests, "get", lambda *a, **k: Resp())
+    info = up.check_latest("2.4.0")
+    assert info["asset_name"] == "Rakez-2.4.1-linux-x86_64.tar.gz"
+    assert info["asset_url"].endswith(".tar.gz")
+    assert up.auto_install_supported() is False
 
 
 def test_check_latest_without_assets(monkeypatch):
