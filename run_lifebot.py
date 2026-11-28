@@ -2451,10 +2451,12 @@ class RakezMainWindow(QMainWindow):
             has_installer = bool(info.get("asset_url"))
             self.update_install_btn.setVisible(has_installer)
             self.update_install_btn.setEnabled(True)
-            self.update_install_btn.setText(t("⬇️ Download & Install update"))
+            self.update_install_btn.setText(
+                t("⬇️ Download & Install update") if updater.auto_install_supported()
+                else t("⬇️ Download update"))
             if has_installer:
                 self._notify(t("Rakez"),
-                             tf("New version {latest} is ready — open Settings and press Download & Install.",
+                             tf("New version {latest} is ready — open Settings and press Download.",
                                 latest=latest))
             else:
                 self._notify(t("Rakez"),
@@ -2478,16 +2480,23 @@ class RakezMainWindow(QMainWindow):
             QMessageBox.warning(
                 self, t("Updates"),
                 t("This release has no installer file attached.\n"
-                  "Ask the publisher to attach Rakez-Setup-*.exe to the GitHub release."))
+                  "Ask the publisher to attach a package for your platform "
+                  "to the GitHub release."))
             return
         size_mb = (info.get("asset_size") or 0) / (1024 * 1024)
         detail = f" ({size_mb:.0f} MB)" if size_mb else ""
+        if updater.auto_install_supported():
+            question = tf("Download and install Rakez {latest}{detail}?\n\n"
+                          "The installer will run silently and Rakez will close to finish.\n"
+                          "Your tasks and settings are kept.",
+                          latest=latest, detail=detail)
+        else:
+            question = tf("Download Rakez {latest}{detail}?\n\n"
+                          "Extract the archive and replace the Rakez binary "
+                          "(or install the .deb), then restart.",
+                          latest=latest, detail=detail)
         if QMessageBox.question(
-                self, t("Install update"),
-                tf("Download and install Rakez {latest}{detail}?\n\n"
-                   "The installer will run silently and Rakez will close to finish.\n"
-                   "Your tasks and settings are kept.",
-                   latest=latest, detail=detail),
+                self, t("Install update"), question,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         ) != QMessageBox.StandardButton.Yes:
             return
@@ -2510,7 +2519,9 @@ class RakezMainWindow(QMainWindow):
 
     def _on_download_done(self, res: dict):
         self.update_install_btn.setEnabled(True)
-        self.update_install_btn.setText(t("⬇️ Download & Install update"))
+        self.update_install_btn.setText(
+            t("⬇️ Download & Install update") if updater.auto_install_supported()
+            else t("⬇️ Download update"))
         if not res.get("ok"):
             err = res.get("error", t("Unknown error"))
             self.update_label.setText(tf("⚠ Download failed: {err}", err=err))
@@ -2519,6 +2530,14 @@ class RakezMainWindow(QMainWindow):
                                 tf("Could not download the update:\n\n{err}", err=err))
             return
         path = res.get("path", "")
+        if not updater.auto_install_supported():
+            self.update_label.setText(t("✓ Update downloaded"))
+            self.update_label.setStyleSheet("color: #9ece6a;")
+            QMessageBox.information(
+                self, t("Update downloaded"),
+                tf("Saved to:\n{path}\n\nExtract the archive and replace the "
+                   "Rakez binary (or install the .deb), then restart.", path=path))
+            return
         self.update_label.setText(t("✓ Downloaded — installing and restarting…"))
         self.update_label.setStyleSheet("color: #9ece6a;")
         if not updater.run_installer(path):

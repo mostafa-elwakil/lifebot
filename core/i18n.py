@@ -377,8 +377,23 @@ AR = {
         "هذا الإصدار لا يحتوي على ملف مثبّت.\n"
         "اطلب من الناشر إرفاق Rakez-Setup-*.exe في صفحة الإصدار.",
     "Install update": "تثبيت التحديث",
+    "⬇️ Download update": "⬇️ تنزيل التحديث",
+    "New version {latest} is ready — open Settings and press Download.":
+        "الإصدار {latest} جاهز — افتح الإعدادات واضغط تنزيل.",
     "New version {latest} is ready — open Settings and press Download & Install.":
         "الإصدار {latest} جاهز — افتح الإعدادات واضغط تنزيل وتثبيت.",
+    "Download Rakez {latest}{detail}?\n\n"
+    "Extract the archive and replace the Rakez binary "
+    "(or install the .deb), then restart.":
+        "تنزيل ركّز {latest}{detail}؟\n\n"
+        "فُكّ الأرشيف واستبدل ملف Rakez التنفيذي "
+        "(أو ثبّت حزمة .deb)، ثم أعد التشغيل.",
+    "✓ Update downloaded": "✓ تم تنزيل التحديث",
+    "Update downloaded": "تم تنزيل التحديث",
+    "Saved to:\n{path}\n\nExtract the archive and replace the "
+    "Rakez binary (or install the .deb), then restart.":
+        "حُفظ في:\n{path}\n\nفُكّ الأرشيف واستبدل ملف Rakez التنفيذي "
+        "(أو ثبّت حزمة .deb)، ثم أعد التشغيل.",
     "New version {latest} is available, but the release has no installer attached.":
         "الإصدار {latest} متاح، لكن صفحة الإصدار لا تحتوي على ملف مثبّت.",
     "Download and install Rakez {latest}{detail}?\n\n"

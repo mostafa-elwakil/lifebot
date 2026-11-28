@@ -16,7 +16,7 @@ try:
 except Exception:  # pragma: no cover
     requests = None  # type: ignore
 
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.4.1"
 GITHUB_REPO = "mostafa-elwakil/lifebot"
 RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
 API_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
@@ -96,13 +96,25 @@ def check_latest(current: str = APP_VERSION, timeout: int = REQUEST_TIMEOUT) -> 
     return result
 
 
-def _pick_installer_asset(assets: list) -> dict | None:
-    """Prefer Rakez-Setup-*.exe, then any .exe asset from the release."""
+def _pick_installer_asset(assets: list, windows: bool | None = None) -> dict | None:
+    """Pick the download for this platform (Windows setup, Linux tarball)."""
+    if windows is None:
+        windows = os.name == "nt"
+    if not windows:
+        for a in assets:
+            if (a.get("name") or "").lower().endswith((".tar.gz", ".tgz")):
+                return a
+        return None
     exes = [a for a in assets if (a.get("name") or "").lower().endswith(".exe")]
     for a in exes:
         if "setup" in (a.get("name") or "").lower():
             return a
     return exes[0] if exes else None
+
+
+def auto_install_supported() -> bool:
+    """True when Rakez can replace itself (the Windows installer flow)."""
+    return os.name == "nt"
 
 
 def download_installer(url: str, dest_dir: str | Path, filename: str = "",
@@ -159,12 +171,13 @@ def run_installer(path: str | Path, delay_seconds: int = 3) -> bool:
         path = str(path)
         if not Path(path).exists():
             return False
-        if os.name == "nt":
-            cmd = f'ping -n {int(delay_seconds) + 1} 127.0.0.1 >nul & "{path}" /SILENT /NORESTART'
-            subprocess.Popen(cmd, shell=True,
-                             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-        else:
-            subprocess.Popen([path, "/SILENT", "/NORESTART"], start_new_session=True)
+        if os.name != "nt":
+            # Linux: the downloaded tarball/.deb must be applied by the user
+            # (Rakez cannot safely replace a running one-file binary).
+            return False
+        cmd = f'ping -n {int(delay_seconds) + 1} 127.0.0.1 >nul & "{path}" /SILENT /NORESTART'
+        subprocess.Popen(cmd, shell=True,
+                         creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
         return True
     except Exception:
         return False
@@ -174,12 +187,14 @@ def cleanup_downloads(dest_dir: str | Path, keep: str = "") -> None:
     """Delete old installer files from previous update attempts."""
     try:
         keep_path = Path(keep).resolve() if keep else None
-        for f in Path(dest_dir).glob("Rakez-Setup-*.exe*"):
-            if keep_path is None or f.resolve() != keep_path:
-                try:
-                    f.unlink()
-                except OSError:
-                    pass
+        patterns = ("Rakez-Setup-*.exe*", "Rakez-*-linux-*.tar.gz*")
+        for pattern in patterns:
+            for f in Path(dest_dir).glob(pattern):
+                if keep_path is None or f.resolve() != keep_path:
+                    try:
+                        f.unlink()
+                    except OSError:
+                        pass
     except Exception:
         pass
 

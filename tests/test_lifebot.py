@@ -504,6 +504,31 @@ def test_check_latest_without_assets(monkeypatch):
     assert info["update_available"] and info["asset_url"] == ""
 
 
+def test_pick_installer_asset_per_platform():
+    import core.updater as up
+
+    assets = [
+        {"name": "Rakez-Setup-2.4.0.exe", "browser_download_url": "https://x/win.exe"},
+        {"name": "Rakez-2.4.0-linux-x86_64.tar.gz", "browser_download_url": "https://x/linux.tar.gz"},
+        {"name": "rakez_2.4.0_amd64.deb", "browser_download_url": "https://x/linux.deb"},
+    ]
+    assert up._pick_installer_asset(assets, windows=True)["name"].endswith(".exe")
+    assert up._pick_installer_asset(assets, windows=False)["name"].endswith(".tar.gz")
+    # no archive for Linux → nothing to offer, never an .exe
+    assert up._pick_installer_asset(assets[:1], windows=False) is None
+
+
+def test_cleanup_removes_linux_archives(tmp_path):
+    import core.updater as up
+
+    old = tmp_path / "Rakez-2.4.0-linux-x86_64.tar.gz"
+    old.write_bytes(b"old")
+    keep = tmp_path / "Rakez-2.5.0-linux-x86_64.tar.gz"
+    keep.write_bytes(b"new")
+    up.cleanup_downloads(tmp_path, keep=str(keep))
+    assert not old.exists() and keep.exists()
+
+
 class _FakeDownload:
     def __init__(self, chunks, total=None):
         self._chunks = chunks
