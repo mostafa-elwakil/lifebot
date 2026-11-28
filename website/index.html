@@ -16,7 +16,7 @@
 
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Rakez — Floating Pomodoro + Projects &amp; Tasks + AI Coach" />
-<meta property="og:description" content="Floating Pomodoro timer above every app, projects with progress, an AI coach, and two-way Joplin, Google Tasks and Notion sync. Free for Windows." />
+<meta property="og:description" content="Floating Pomodoro timer above every app, projects with progress, an AI coach, and two-way Joplin, Google Tasks and Notion sync. Free for Windows and Linux." />
 <meta property="og:image" content="https://mostafa-elwakil.github.io/lifebot/assets/icon-512.png" />
 <meta property="og:url" content="https://mostafa-elwakil.github.io/lifebot/" />
 <meta property="og:locale" content="en_US" />
@@ -29,7 +29,7 @@
   "@type": "SoftwareApplication",
   "name": "Rakez ركّز",
   "applicationCategory": "ProductivityApplication",
-  "operatingSystem": "Windows 10, Windows 11",
+  "operatingSystem": "Windows 10, Windows 11, Linux",
   "description": "Floating Pomodoro timer above every app, projects and tasks with progress, an AI coach, and two-way Joplin, Google Tasks and Notion sync.",
   "url": "https://mostafa-elwakil.github.io/lifebot/",
   "downloadUrl": "https://github.com/mostafa-elwakil/lifebot/releases/latest",
@@ -93,7 +93,7 @@
     <div class="hero-glow" aria-hidden="true"></div>
     <div class="container hero-grid">
       <div class="hero-copy">
-        <p class="badge"><span class="live-dot"></span> Version <span data-version>latest</span> available for Windows 10/11</p>
+        <p class="badge"><span class="live-dot"></span> Version <span data-version>latest</span> available for Windows 10/11 and Linux</p>
         <h1>Focus on what matters.<br /><span class="grad">Let Rakez handle the rest.</span></h1>
         <p class="lede">
           One productivity system that brings together a <strong>floating Pomodoro timer</strong> above
@@ -285,7 +285,7 @@
         <li class="step reveal">
           <span class="step-num">1</span>
           <h3>Download and install</h3>
-          <p>A single file for Windows 10/11 — no Python, no complicated setup. Your data lives in <code>%APPDATA%\Rakez\data</code> and survives every update.</p>
+          <p>A single file for Windows 10/11, plus a <code>.deb</code> package and a portable tarball for Linux - no Python, no complicated setup. Your data stays local and survives every update.</p>
         </li>
         <li class="step reveal">
           <span class="step-num">2</span>
@@ -364,7 +364,7 @@
         <div class="download-copy">
           <p class="eyebrow">Download</p>
           <h2>Ready to start?</h2>
-          <p class="section-sub">Version <strong data-version>latest</strong> for Windows 10/11 · completely free · no sign-up.</p>
+          <p class="section-sub">Version <strong data-version>latest</strong> for Windows 10/11 and Linux · completely free · no sign-up.</p>
 
           <div class="download-actions">
             <a class="btn btn-primary btn-lg" href="https://github.com/mostafa-elwakil/lifebot/releases/latest" data-download-link>
@@ -388,6 +388,12 @@
             <strong>More info → Run anyway</strong>, or verify the signature under the file's
             <em>Digital Signatures</em> tab.
           </p>
+          <p class="fineprint">
+            Linux: grab <code>rakez_&lt;version&gt;_amd64.deb</code> or
+            <code>Rakez-&lt;version&gt;-linux-x86_64.tar.gz</code> from the
+            <a href="https://github.com/mostafa-elwakil/lifebot/releases/latest">release assets</a>.
+            Qt 6 needs <code>libxcb-cursor0</code>.
+          </p>
         </div>
 
         <div class="download-side">
@@ -396,6 +402,7 @@
           <p class="side-sub">AI Coach &amp; Pomodoro</p>
           <ul class="side-list">
             <li>Windows 10/11 — 64-bit</li>
+            <li>Linux x86_64 — .deb or tarball</li>
             <li>No Python or dependencies</li>
             <li>Fully offline capable</li>
             <li>Built-in automatic updates</li>

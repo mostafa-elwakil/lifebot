@@ -2,8 +2,8 @@
 Type=Application
 Name=Rakez
 Comment=AI Coach & Pomodoro — ركّز
-Exec=/opt/Rakez/Rakez
-Icon=rakeze
+Exec=/opt/rakez/Rakez
+Icon=rakez
 Categories=Office;Productivity;
 Terminal=false
 StartupWMClass=Rakez

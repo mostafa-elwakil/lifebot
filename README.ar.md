@@ -85,8 +85,24 @@
 3. التحديثات القادمة بضغطة واحدة من: **Settings → Check for updates → Download & Install**.
 
 > ملاحظة: المثبّت موقّع بتوقيع Authenticode باسم **Mostafa Elwakil** بشهادة ذاتية التوقيع، لذا قد يعرض SmartScreen رسالة "Unknown publisher" على جهاز لم يثق بالشهادة. اضغط **More info → Run anyway**، ويمكنك التحقق من التوقيع من خصائص الملف (التبويب **Digital Signatures**). التفاصيل في `packaging/SIGNING.md`.
->
-> Linux: `bash packaging/build_linux.sh` بعد تثبيت المتطلبات.
+
+### 🐧 لينكس
+
+كل إصدار يوفّر أيضًا `Rakez-<version>-linux-x86_64.tar.gz` و`rakez_<version>_amd64.deb` (معمارية x86_64).
+
+```bash
+# دبيان / أوبنتو
+sudo apt install ./rakez_<version>_amd64.deb
+rakez
+
+# الحزمة المحمولة
+tar -xzf Rakez-<version>-linux-x86_64.tar.gz
+cd Rakez-<version>-linux-x86_64
+./install.sh        # أو شغّل ./Rakez مباشرة
+```
+
+يحتاج Qt 6 إلى `libxcb-cursor0` (مع مكتبات X11/Wayland المعتادة). البيانات تُحفظ في
+`~/.local/share/Rakez/data`. وللبناء بنفسك: `bash packaging/build_linux.sh && bash packaging/package_linux.sh`.
 
 ---
 

@@ -87,8 +87,24 @@
 > Note: the installer is Authenticode-signed by **Mostafa Elwakil** with a self-signed certificate, so Windows
 > SmartScreen can still show "Unknown publisher" on a PC that never trusted it. Press **More info → Run anyway**;
 > you can verify the signature in the file properties (Digital Signatures tab). See `packaging/SIGNING.md`.
->
-> Linux: `bash packaging/build_linux.sh` after installing the requirements.
+
+### 🐧 Linux
+
+Every release also ships `Rakez-<version>-linux-x86_64.tar.gz` and `rakez_<version>_amd64.deb` (x86_64).
+
+```bash
+# Debian / Ubuntu
+sudo apt install ./rakez_<version>_amd64.deb
+rakez
+
+# Portable tarball
+tar -xzf Rakez-<version>-linux-x86_64.tar.gz
+cd Rakez-<version>-linux-x86_64
+./install.sh        # or just run ./Rakez
+```
+
+Qt 6 needs `libxcb-cursor0` (plus the usual X11/Wayland libraries). Data lives in
+`~/.local/share/Rakez/data`. To build it yourself: `bash packaging/build_linux.sh && bash packaging/package_linux.sh`.
 
 ---
 
