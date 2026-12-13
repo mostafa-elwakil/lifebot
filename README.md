@@ -349,13 +349,16 @@ core/
   telegram.py         Telegram bot (reports + commands)
   updater.py          update check/download/install
   api.py              local HTTP API
+  cloud.py            optional Rakez Cloud client (sign-in + sync)
   i18n.py             English/Arabic strings + Qt translator
   settings.py         settings and themes
 cli/app.py            Typer commands
+server/               optional self-hosted sync server (stdlib + Docker)
+docs/                 CLOUD.md deployment guide
 config/               config.yaml + prompt.py
 website/              marketing site (GitHub Pages)
 packaging/            PyInstaller + Inno Setup + Linux
-tests/                87 tests
+tests/                138 tests
 ```
 
 ---

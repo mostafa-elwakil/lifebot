@@ -343,8 +343,11 @@ core/
   telegram.py         بوت تلجرام (تقارير + أوامر)
   updater.py          فحص/تنزيل/تثبيت التحديثات
   api.py              HTTP API محلي
+  cloud.py            عميل ركّز السحابي (دخول + مزامنة) — اختياري
   settings.py         الإعدادات والثيمات
 cli/app.py            أوامر Typer
+server/               سيرفر المزامنة الاختياري (بايثون قياسي + Docker)
+docs/                 دليل النشر CLOUD.md
 config/               config.yaml + prompt.py
 website/              الموقع التسويقي (GitHub Pages)
 packaging/            PyInstaller + Inno Setup + Linux
