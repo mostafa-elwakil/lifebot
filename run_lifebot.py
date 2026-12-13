@@ -3,6 +3,7 @@ import os
 import json
 import tempfile
 import threading
+import traceback
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -2243,7 +2244,7 @@ class RakezMainWindow(QMainWindow):
                                 t("Enter the address of your Rakez Cloud server first."))
             return
         if getattr(self, "_cloud_probe_thread", None) is not None \
-                and self._cloud_probe_thread.is_alive():
+                and self._cloud_probe_thread.isRunning():
             return
         self._cloud_set_status(t("⏳ checking the server..."))
         self.cloud_check_btn.setEnabled(False)
@@ -2284,7 +2285,7 @@ class RakezMainWindow(QMainWindow):
                                     t("You are already signed in. Press Sync now."))
             return
         if getattr(self, "_cloud_login_thread", None) is not None \
-                and self._cloud_login_thread.is_alive():
+                and self._cloud_login_thread.isRunning():
             return
         self.app_settings["cloud_url"] = url
         save_settings(DATA_DIR, self.app_settings)
@@ -2363,7 +2364,7 @@ class RakezMainWindow(QMainWindow):
         if not account.get("token") or not account.get("url"):
             return
         if getattr(self, "_cloud_sync_thread", None) is not None \
-                and self._cloud_sync_thread.is_alive():
+                and self._cloud_sync_thread.isRunning():
             return
         self._cloud_set_status(t("🔄 syncing..."))
         self._cloud_sync_thread = _CloudSyncWorker(account, self.storage, self)
@@ -3678,8 +3679,31 @@ class RakezMainWindow(QMainWindow):
             event.accept()
 
 
+def _install_excepthook():
+    """Log unhandled exceptions instead of letting Qt abort the whole app.
+
+    PyQt6 calls ``sys.excepthook``; if it is still the default one the process
+    is killed with a native "has stopped working" dialog. A custom hook keeps
+    the window alive and leaves a traceback in ``errors.log`` for debugging.
+    """
+    def hook(exc_type, exc, tb):
+        text = "".join(traceback.format_exception(exc_type, exc, tb))
+        try:
+            print(text, file=sys.stderr, flush=True)
+        except Exception:
+            pass
+        try:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            with open(DATA_DIR / "errors.log", "a", encoding="utf-8") as fh:
+                fh.write(f"--- {datetime.now().isoformat()} ---\n{text}\n")
+        except Exception:
+            pass
+    sys.excepthook = hook
+
+
 def main():
     print("🚀 Starting Rakez GUI & Floating Widget...")
+    _install_excepthook()
     storage = SqliteStorage(data_dir=DATA_DIR)
     app = QApplication(sys.argv)
     app.setStyle("Fusion")

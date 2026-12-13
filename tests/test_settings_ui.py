@@ -2,6 +2,7 @@
 import json
 import os
 import socket
+import sys
 import urllib.error
 import urllib.request
 
@@ -162,6 +163,64 @@ def test_cloud_settings_section_and_saved_url(tmp_path, monkeypatch):
         i18n.set_language("en")
         win.close()
         store.close()
+
+
+def test_cloud_sync_now_is_repeatable(tmp_path, monkeypatch):
+    """Pressing Sync now twice must not kill the app (QThread has no is_alive)."""
+    _app_instance()
+    monkeypatch.setattr(rl, "DATA_DIR", tmp_path)
+    from core import cloud
+
+    cloud.save_account(tmp_path, "http://127.0.0.1:9", "token", {"email": "a@b.c"})
+    started = []
+
+    class StubWorker(rl.QThread):
+        done = rl.pyqtSignal(dict)
+
+        def __init__(self, account, storage, parent=None):
+            super().__init__(parent)
+            started.append(account.get("url"))
+
+        def run(self):
+            self.msleep(150)
+            self.done.emit({"ok": True, "applied": {}})
+
+    monkeypatch.setattr(rl, "_CloudSyncWorker", StubWorker)
+    store = SqliteStorage(data_dir=tmp_path)
+    win = rl.RakezMainWindow(store)
+    try:
+        win._jump_to_settings("cloud")
+        win._cloud_sync_now()
+        win._cloud_sync_now()      # ignored while the first one is running
+        assert win._cloud_sync_thread.wait(3000)
+        QApplication.processEvents()
+        assert len(started) == 1
+
+        # a finished thread used to raise AttributeError -> native crash
+        win._cloud_sync_now()
+        assert win._cloud_sync_thread.wait(3000)
+        QApplication.processEvents()
+        assert len(started) == 2
+        assert win.cloud_status_label.text().startswith("✓ Synced")
+    finally:
+        win.close()
+        store.close()
+
+
+def test_excepthook_logs_instead_of_aborting(tmp_path, monkeypatch):
+    """An exception in a Qt slot must leave a traceback, not kill the app."""
+    monkeypatch.setattr(rl, "DATA_DIR", tmp_path)
+    old_hook = sys.excepthook
+    try:
+        rl._install_excepthook()
+        try:
+            raise ValueError("boom")
+        except ValueError:
+            sys.excepthook(*sys.exc_info())
+        log = (tmp_path / "errors.log").read_text(encoding="utf-8")
+        assert "ValueError: boom" in log
+    finally:
+        sys.excepthook = old_hook
 
 
 def test_notion_settings_and_sync_toggle(tmp_path, monkeypatch):

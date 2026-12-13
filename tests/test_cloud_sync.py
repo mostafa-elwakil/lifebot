@@ -222,6 +222,25 @@ def test_two_devices_sync_both_ways(cloud_server):
         b.close()
 
 
+def test_resync_is_cheap_and_idempotent(cloud_server):
+    """A repeat sync must not rewrite every row (keeps the UI responsive)."""
+    token = _sign_in(cloud_server)["token"]
+    client = cloud.CloudClient(cloud_server.base_url(), token)
+    store = SqliteStorage(data_dir=Path(cloud_server.data_dir).parent / "idem")
+    try:
+        store.add_todo("Only once", category="Admin")
+        first = cloud.sync_with_storage(client, store)
+        assert first["ok"], first
+        assert first["applied"]["todos"] == 0  # pushed only, nothing new
+        second = cloud.sync_with_storage(client, store)
+        assert second["ok"], second
+        assert second["applied"]["todos"] == 0
+        assert second["applied"]["projects"] == 0
+        assert second["applied"]["deleted"] == 0
+    finally:
+        store.close()
+
+
 def test_projects_and_sessions_sync(cloud_server):
     token = _sign_in(cloud_server)["token"]
     client = cloud.CloudClient(cloud_server.base_url(), token)

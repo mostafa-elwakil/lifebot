@@ -138,7 +138,7 @@ python -m cli.app add "تصميم الصفحة" --project Website --priority hig
 python -m cli.app projects
 python -m cli.app stats --days 7
 python -m cli.app google-test          # فحص ربط Google
-python -m pytest tests -q              # 138 اختبارًا
+python -m pytest tests -q              # 141 اختبارًا
 ```
 
 ---
@@ -313,7 +313,7 @@ curl https://cloud.example.com/health
 ## 🧪 التطوير والبناء
 
 ```bash
-python -m pytest tests -q          # 138 اختبارًا
+python -m pytest tests -q          # 141 اختبارًا
 
 python packaging/build_windows.py  # dist/Rakez.exe
 iscc packaging/Rakez.iss           # dist/Rakez-Setup-<version>.exe
@@ -351,7 +351,7 @@ docs/                 دليل النشر CLOUD.md
 config/               config.yaml + prompt.py
 website/              الموقع التسويقي (GitHub Pages)
 packaging/            PyInstaller + Inno Setup + Linux
-tests/                138 اختبارًا
+tests/                141 اختبارًا
 ```
 
 ---

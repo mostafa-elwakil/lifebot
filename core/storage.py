@@ -593,8 +593,8 @@ class SqliteStorage:
                     continue  # deleted here more recently than this snapshot
                 row = self._conn.execute(
                     "SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
-                if row is not None and (row["updated_at"] or "") > ts:
-                    continue
+                if row is not None and (row["updated_at"] or "") >= ts:
+                    continue  # same snapshot (already pushed) or newer locally
                 self._conn.execute(
                     "INSERT OR REPLACE INTO projects(id,name,created_at,updated_at) "
                     "VALUES(?,?,?,?)",
@@ -613,8 +613,8 @@ class SqliteStorage:
                     (tid,)).fetchone()
                 if tomb is not None and (tomb["updated_at"] or "") >= ts:
                     continue  # deleted here more recently than this snapshot
-                if local is not None and (local.get("updated_at") or "") > ts:
-                    continue
+                if local is not None and (local.get("updated_at") or "") >= ts:
+                    continue  # same snapshot (already pushed) or newer locally
                 todo = Todo.from_dict(t)
                 self._insert_todo(todo, commit=False)
                 changed["todos"] += 1

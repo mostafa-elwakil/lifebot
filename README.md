@@ -140,7 +140,7 @@ python -m cli.app add "Design the landing page" --project Website --priority hig
 python -m cli.app projects
 python -m cli.app stats --days 7
 python -m cli.app google-test          # check the Google connection
-python -m pytest tests -q              # 138 tests
+python -m pytest tests -q              # 141 tests
 ```
 
 ---
@@ -319,7 +319,7 @@ Full walkthrough - OAuth apps, HTTPS reverse proxy, backups, troubleshooting:
 ## 🧪 Development and build
 
 ```bash
-python -m pytest tests -q          # 138 tests
+python -m pytest tests -q          # 141 tests
 
 python packaging/build_windows.py  # dist/Rakez.exe
 iscc packaging/Rakez.iss           # dist/Rakez-Setup-<version>.exe
@@ -358,7 +358,7 @@ docs/                 CLOUD.md deployment guide
 config/               config.yaml + prompt.py
 website/              marketing site (GitHub Pages)
 packaging/            PyInstaller + Inno Setup + Linux
-tests/                138 tests
+tests/                141 tests
 ```
 
 ---
