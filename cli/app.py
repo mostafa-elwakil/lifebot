@@ -425,5 +425,129 @@ def serve(port: int = 8765):
     run_server(port=port, store=_store())
 
 
+@app.command(name="cloud-login")
+def cloud_login(
+    url: str = typer.Option(..., "--url", "-u",
+                            help="Rakez Cloud base URL, e.g. https://cloud.example.com"),
+    provider: str = typer.Option("google", "--provider", "-p",
+                                 help="google or github"),
+):
+    """Sign in to an optional Rakez Cloud server (browser OAuth)."""
+    import time
+    from core import cloud
+
+    if provider not in ("google", "github"):
+        console.print(f"[red]{tr('Unknown provider')}: {provider}[/red]")
+        raise typer.Exit(1)
+    client = cloud.CloudClient(url)
+    started = client.start_login(provider)
+    if not started.get("ok"):
+        console.print(f"[red]{started.get('error') or tr('Sign-in failed')}[/red]")
+        raise typer.Exit(1)
+    login_url = started.get("login_url") or ""
+    console.print(f"[cyan]{tr('Open this URL in your browser')}:[/cyan]\n{login_url}")
+    cloud.open_login_url(login_url)
+    ticket = started.get("ticket") or ""
+    user = {}
+    for _ in range(120):
+        time.sleep(2)
+        poll = client.poll_login(ticket)
+        if not poll.get("ok"):
+            continue
+        if poll.get("status") == "ready":
+            cloud.save_account(_data_dir(), url, poll.get("token") or "",
+                               poll.get("user") or {})
+            user = poll.get("user") or {}
+            break
+        if poll.get("status") == "expired":
+            console.print(f"[red]{tr('The sign-in link expired')}[/red]")
+            raise typer.Exit(1)
+    else:
+        console.print(f"[red]{tr('Timed out waiting for the browser')}[/red]")
+        raise typer.Exit(1)
+
+    cfg = _load_cfg()
+    cfg["cloud_url"] = cloud.normalize_url(url)
+    cfg["cloud_enabled"] = True
+    _save_cfg(cfg)
+    console.print(f"[green]{tr('Signed in as')} {user.get('email') or user.get('name') or '?'}[/green]")
+
+
+@app.command(name="cloud-status")
+def cloud_status():
+    """Show the cloud account, server health and auto-sync state."""
+    from core import cloud
+
+    cfg = _load_cfg()
+    account = cloud.load_account(_data_dir())
+    if not account.get("token"):
+        console.print(f"[yellow]{tr('Local mode - not signed in')}[/yellow]")
+        console.print(f"{tr('Server')}: {cfg.get('cloud_url') or '-'}")
+        return
+    client = cloud.CloudClient(account.get("url", ""), account.get("token", ""))
+    health = client.health()
+    me = client.me()
+    user = (me.get("user") or account.get("user") or {}) if me.get("ok") else account.get("user") or {}
+    table = Table(title=tr("Rakez Cloud"))
+    table.add_row(tr("Server"), account.get("url", ""))
+    table.add_row(tr("Account"), user.get("email") or user.get("name") or "?")
+    table.add_row(tr("Server status"), tr("online") if health.get("ok") else tr("unreachable"))
+    table.add_row(tr("Auto-sync"), tr("on") if cfg.get("cloud_enabled") else tr("off"))
+    table.add_row(tr("Last sync"), cfg.get("cloud_last_sync") or tr("Never synced"))
+    console.print(table)
+
+
+@app.command(name="cloud-sync")
+def cloud_sync():
+    """Push local changes and merge the server snapshot (both directions)."""
+    import datetime as _dt
+    from core import cloud
+
+    account = cloud.load_account(_data_dir())
+    if not account.get("token"):
+        console.print(f"[yellow]{tr('Local mode - not signed in')}[/yellow]")
+        raise typer.Exit(1)
+    store = _store()
+    client = cloud.CloudClient(account.get("url", ""), account.get("token", ""))
+    res = cloud.sync_with_storage(client, store)
+    if not res.get("ok"):
+        console.print(f"[red]{tr('Sync failed')}: {res.get('error')}[/red]")
+        raise typer.Exit(1)
+    applied = res.get("applied") or {}
+    console.print(f"[green]{tr('Synced')}[/green] "
+                  f"{applied.get('todos', 0)} {tr('task(s)')}, "
+                  f"{applied.get('projects', 0)} {tr('project(s)')}, "
+                  f"{applied.get('deleted', 0)} {tr('deleted')}")
+    cfg = _load_cfg()
+    cfg["cloud_last_sync"] = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    _save_cfg(cfg)
+    _flush_sync()
+
+
+@app.command(name="cloud-logout")
+def cloud_logout():
+    """Forget the saved token and go back to local-only mode."""
+    from core import cloud
+
+    account = cloud.load_account(_data_dir())
+    if account.get("token"):
+        cloud.CloudClient(account.get("url", ""), account.get("token", "")).logout()
+    cloud.clear_account(_data_dir())
+    cfg = _load_cfg()
+    cfg["cloud_enabled"] = False
+    _save_cfg(cfg)
+    console.print(f"[green]{tr('Signed out - local mode')}[/green]")
+
+
+def _load_cfg() -> dict:
+    from core.settings import load_settings
+    return load_settings(_data_dir())
+
+
+def _save_cfg(cfg: dict) -> None:
+    from core.settings import save_settings
+    save_settings(_data_dir(), cfg)
+
+
 if __name__ == "__main__":
     app()

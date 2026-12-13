@@ -24,6 +24,9 @@ from PyQt6.QtWidgets import (
 )
 
 from core.storage import SqliteStorage, CATEGORIES
+from core.cloud import (CloudClient, open_login_url, save_account,
+                        load_account, clear_account, normalize_url,
+                        sync_with_storage)
 from core.coach import HermesCoach
 from core.joplin import JoplinClient, DEFAULT_FOLDER as JOPLIN_DEFAULT_FOLDER
 from core.settings import load_settings, save_settings, ACCENTS, DEFAULTS as SETTINGS_DEFAULTS
@@ -136,6 +139,90 @@ class _UpdateDownloader(QThread):
         if res.get("ok"):
             updater.cleanup_downloads(self.dest, keep=res["path"])
         self.done.emit(res)
+
+
+class _CloudLoginWorker(QThread):
+    """Run the browser sign-in and poll the server until it issues a token."""
+    progress = pyqtSignal(str)
+    done = pyqtSignal(dict)
+
+    def __init__(self, url: str, provider: str, data_dir: Path, parent=None):
+        super().__init__(parent)
+        self.url = url
+        self.provider = provider
+        self.data_dir = data_dir
+        self._stop = False
+
+    def stop(self):
+        self._stop = True
+
+    def run(self):
+        client = CloudClient(self.url)
+        started = client.start_login(self.provider)
+        if not started.get("ok"):
+            self.done.emit({"ok": False,
+                            "error": started.get("error") or "sign-in failed"})
+            return
+        login_url = started.get("login_url") or ""
+        self.progress.emit("browser")
+        open_login_url(login_url)
+        ticket = started.get("ticket") or ""
+        for _ in range(120):  # up to ~4 minutes
+            if self._stop:
+                self.done.emit({"ok": False, "error": "cancelled"})
+                return
+            self.msleep(2000)
+            poll = client.poll_login(ticket)
+            if not poll.get("ok"):
+                # transient network hiccups: keep waiting
+                continue
+            status = poll.get("status")
+            if status == "ready":
+                token = poll.get("token") or ""
+                user = poll.get("user") or {}
+                save_account(self.data_dir, self.url, token, user)
+                self.done.emit({"ok": True, "user": user, "url": self.url})
+                return
+            if status == "expired":
+                self.done.emit({"ok": False,
+                                "error": "the sign-in link expired - try again"})
+                return
+        self.done.emit({"ok": False, "error": "timed out waiting for the browser"})
+
+
+class _CloudSyncWorker(QThread):
+    """Push local changes + merge the cloud snapshot off the UI thread."""
+    done = pyqtSignal(dict)
+
+    def __init__(self, account: dict, storage, parent=None):
+        super().__init__(parent)
+        self.account = account
+        self.storage = storage
+
+    def run(self):
+        client = CloudClient(self.account.get("url", ""),
+                             self.account.get("token", ""))
+        self.done.emit(sync_with_storage(client, self.storage))
+
+
+class _CloudProbeWorker(QThread):
+    """Check a server URL and return the sign-in providers it supports."""
+    done = pyqtSignal(dict)
+
+    def __init__(self, url: str, parent=None):
+        super().__init__(parent)
+        self.url = url
+
+    def run(self):
+        client = CloudClient(self.url)
+        health = client.health()
+        if not health.get("ok"):
+            self.done.emit({"ok": False,
+                            "error": health.get("error") or "server unreachable"})
+            return
+        providers = health.get("providers") or []
+        self.done.emit({"ok": True, "providers": list(providers),
+                        "version": health.get("version", "")})
 
 
 class _TelegramPoller(QThread):
@@ -1098,6 +1185,18 @@ class RakezMainWindow(QMainWindow):
         self._remote_pull_timer.timeout.connect(self._pull_remote_completions)
         self._remote_pull_timer.start()
         QTimer.singleShot(8000, self._pull_remote_completions)
+        # optional cloud account: signing in is never required, and the timer
+        # only runs while the user enabled it in Settings → Cloud
+        self._cloud_account_cache = load_account(DATA_DIR)
+        self._cloud_login_thread = None
+        self._cloud_sync_thread = None
+        self._cloud_probe_thread = None
+        self._cloud_sync_timer = QTimer(self)
+        self._cloud_sync_timer.setInterval(120_000)
+        self._cloud_sync_timer.timeout.connect(self._cloud_sync_now)
+        if self._cloud_account_cache.get("token") and self.app_settings.get("cloud_enabled"):
+            self._cloud_sync_timer.start()
+            QTimer.singleShot(12_000, self._cloud_sync_now)
         # apply saved widget look
         self.floating_widget.background = self.app_settings.get("background", "#1a1b26")
         self.floating_widget.accent = self.app_settings.get("accent", "#7aa2f7")
@@ -1496,6 +1595,7 @@ class RakezMainWindow(QMainWindow):
             ("widget", "🔳 Floating widget", self._settings_widget_section),
             ("integrations", "🔗 Integrations", self._settings_integrations_section),
             ("api", "🌐 API", self._settings_api_section),
+            ("cloud", "☁️ Cloud", self._settings_cloud_section),
             ("updates", "⬆️ Updates", self._settings_updates_section),
         )
         for index, (section_id, label, builder) in enumerate(sections):
@@ -2007,6 +2107,309 @@ class RakezMainWindow(QMainWindow):
         layout.addStretch(1)
         self._refresh_api_status()
         return body
+
+    def _settings_cloud_section(self) -> QWidget:
+        s = self.app_settings
+        account = getattr(self, "_cloud_account_cache", {}) or {}
+        body, layout = self._settings_section()
+        layout.addWidget(self._settings_heading("☁️ Rakez Cloud (optional)"))
+        layout.addWidget(self._settings_hint(
+            "Rakez runs offline by default - nothing leaves this computer. "
+            "Sign in to a Rakez Cloud server (yours or your team's) to keep "
+            "tasks, projects and focus history in sync across devices."))
+
+        layout.addSpacing(10)
+        layout.addWidget(QLabel("Server URL"))
+        url_row = QHBoxLayout()
+        self.cloud_url_edit = QLineEdit()
+        self.cloud_url_edit.setPlaceholderText("https://cloud.example.com")
+        self.cloud_url_edit.setText(s.get("cloud_url", "") or account.get("url", ""))
+        url_row.addWidget(self.cloud_url_edit, stretch=1)
+        self.cloud_check_btn = QPushButton("🔍 Check server")
+        self.cloud_check_btn.setToolTip("Call /health and see which sign-in options it offers")
+        self.cloud_check_btn.clicked.connect(self._cloud_check_server)
+        url_row.addWidget(self.cloud_check_btn)
+        layout.addLayout(url_row)
+
+        layout.addSpacing(8)
+        self.cloud_account_label = QLabel("")
+        self.cloud_account_label.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
+        layout.addWidget(self.cloud_account_label)
+
+        login_row = QHBoxLayout()
+        self.cloud_google_btn = QPushButton("🔐 Sign in with Google")
+        self.cloud_google_btn.clicked.connect(lambda: self._cloud_login("google"))
+        self.cloud_github_btn = QPushButton("🐙 Sign in with GitHub")
+        self.cloud_github_btn.clicked.connect(lambda: self._cloud_login("github"))
+        self.cloud_signout_btn = QPushButton("Sign out")
+        self.cloud_signout_btn.clicked.connect(self._cloud_sign_out)
+        login_row.addWidget(self.cloud_google_btn)
+        login_row.addWidget(self.cloud_github_btn)
+        login_row.addWidget(self.cloud_signout_btn)
+        login_row.addStretch()
+        layout.addLayout(login_row)
+
+        sync_row = QHBoxLayout()
+        self.cloud_enabled_check = QCheckBox("Sync with Rakez Cloud automatically")
+        self.cloud_enabled_check.setChecked(bool(s.get("cloud_enabled", False)))
+        self.cloud_enabled_check.toggled.connect(self._on_cloud_enabled_toggled)
+        sync_row.addWidget(self.cloud_enabled_check)
+        sync_row.addStretch()
+        self.cloud_sync_btn = QPushButton("🔄 Sync now")
+        self.cloud_sync_btn.setToolTip("Merge with the server in both directions right now")
+        self.cloud_sync_btn.clicked.connect(self._cloud_sync_now)
+        sync_row.addWidget(self.cloud_sync_btn)
+        layout.addLayout(sync_row)
+
+        self.cloud_status_label = QLabel("")
+        self.cloud_status_label.setWordWrap(True)
+        self.cloud_status_label.setFont(QFont("Segoe UI", 9))
+        layout.addWidget(self.cloud_status_label)
+
+        layout.addSpacing(10)
+        layout.addWidget(self._settings_rule())
+        layout.addSpacing(6)
+        layout.addWidget(self._settings_subheading("Self-hosting"))
+        layout.addWidget(self._settings_hint(
+            "The server is included in this repository: `python -m server` or "
+            "`docker compose up -d`. It needs a Google and/or GitHub OAuth app "
+            "and an HTTPS domain. See server/README.md for the full guide."))
+        layout.addStretch(1)
+        self._refresh_cloud_ui()
+        return body
+
+    def _cloud_account(self) -> dict:
+        account = getattr(self, "_cloud_account_cache", None)
+        if account is None:
+            account = load_account(DATA_DIR)
+            self._cloud_account_cache = account
+        return account
+
+    def _cloud_signed_in(self) -> bool:
+        return bool(self._cloud_account().get("token"))
+
+    def _refresh_cloud_ui(self):
+        if not hasattr(self, "cloud_account_label"):
+            return
+        account = self._cloud_account()
+        user = account.get("user") or {}
+        signed = bool(account.get("token"))
+        who = user.get("email") or user.get("name") or ""
+        if signed:
+            self.cloud_account_label.setText(
+                tf("● Signed in as {who}", who=who or t("your account")))
+            self.cloud_account_label.setStyleSheet("color: #9ece6a;")
+        else:
+            self.cloud_account_label.setText(
+                t("○ Local mode - not signed in"))
+            self.cloud_account_label.setStyleSheet("color: #565f89;")
+        if hasattr(self, "cloud_signout_btn"):
+            self.cloud_signout_btn.setEnabled(signed)
+        if hasattr(self, "cloud_sync_btn"):
+            self.cloud_sync_btn.setEnabled(signed and bool(self.cloud_url_edit.text().strip()))
+        if hasattr(self, "cloud_enabled_check"):
+            self.cloud_enabled_check.setEnabled(signed)
+            if not signed and self.cloud_enabled_check.isChecked():
+                self.cloud_enabled_check.blockSignals(True)
+                self.cloud_enabled_check.setChecked(False)
+                self.cloud_enabled_check.blockSignals(False)
+        if hasattr(self, "cloud_google_btn") and signed:
+            self.cloud_google_btn.setEnabled(False)
+            self.cloud_github_btn.setEnabled(False)
+        elif hasattr(self, "cloud_google_btn"):
+            self.cloud_google_btn.setEnabled(True)
+            self.cloud_github_btn.setEnabled(True)
+        last = self.app_settings.get("cloud_last_sync", "")
+        if hasattr(self, "cloud_status_label") and not self.cloud_status_label.text():
+            self.cloud_status_label.setText(
+                tf("Last sync: {when}", when=last) if last
+                else t("Never synced"))
+
+    def _cloud_set_status(self, text: str, warn: bool = False):
+        label = getattr(self, "cloud_status_label", None)
+        if label is None:
+            return
+        label.setText(text)
+        label.setStyleSheet("color: #e0af68;" if warn else "color: #7aa2f7;")
+
+    def _cloud_server_url(self) -> str:
+        edit = getattr(self, "cloud_url_edit", None)
+        return normalize_url(edit.text()) if edit is not None else ""
+
+    def _cloud_check_server(self):
+        url = self._cloud_server_url()
+        if not url:
+            QMessageBox.warning(self, t("Rakez Cloud"),
+                                t("Enter the address of your Rakez Cloud server first."))
+            return
+        if getattr(self, "_cloud_probe_thread", None) is not None \
+                and self._cloud_probe_thread.is_alive():
+            return
+        self._cloud_set_status(t("⏳ checking the server..."))
+        self.cloud_check_btn.setEnabled(False)
+
+        self._cloud_probe_thread = _CloudProbeWorker(url, self)
+        self._cloud_probe_thread.done.connect(self._on_cloud_probe_done)
+        self._cloud_probe_thread.start()
+
+    def _on_cloud_probe_done(self, res: dict):
+        if hasattr(self, "cloud_check_btn"):
+            self.cloud_check_btn.setEnabled(True)
+        if not res.get("ok"):
+            self._cloud_set_status(
+                tf("⚠ Server unreachable: {err}", err=res.get("error", "")), warn=True)
+            return
+        providers = res.get("providers") or []
+        names = {"google": "Google", "github": "GitHub"}
+        label = ", ".join(names.get(p, p) for p in providers) or t("none")
+        self._cloud_set_status(tf("✓ Server reachable · sign-in: {providers}",
+                                  providers=label))
+        if hasattr(self, "cloud_google_btn"):
+            self.cloud_google_btn.setVisible("google" in providers)
+            self.cloud_github_btn.setVisible("github" in providers)
+            if providers:
+                self._refresh_cloud_ui()
+
+    def _cloud_login(self, provider: str):
+        if not self.cloud_url_edit:
+            return
+        url = self._cloud_server_url()
+        if not url:
+            QMessageBox.warning(self, t("Rakez Cloud"),
+                                t("Enter the address of your Rakez Cloud server first."))
+            return
+        account = self._cloud_account()
+        if account.get("token") and normalize_url(account.get("url", "")) == url:
+            QMessageBox.information(self, t("Rakez Cloud"),
+                                    t("You are already signed in. Press Sync now."))
+            return
+        if getattr(self, "_cloud_login_thread", None) is not None \
+                and self._cloud_login_thread.is_alive():
+            return
+        self.app_settings["cloud_url"] = url
+        save_settings(DATA_DIR, self.app_settings)
+        self.cloud_url_edit.setText(url)
+        self.cloud_google_btn.setEnabled(False)
+        self.cloud_github_btn.setEnabled(False)
+        self._cloud_set_status(t("🌐 opening your browser to sign in..."))
+
+        self._cloud_login_thread = _CloudLoginWorker(url, provider, DATA_DIR, self)
+        self._cloud_login_thread.progress.connect(self._on_cloud_login_progress)
+        self._cloud_login_thread.done.connect(self._on_cloud_login_done)
+        self._cloud_login_thread.start()
+
+    def _on_cloud_login_progress(self, stage: str):
+        if stage == "browser":
+            self._cloud_set_status(
+                t("🌐 browser opened - finish sign-in there, Rakez is waiting..."))
+
+    def _on_cloud_login_done(self, res: dict):
+        if hasattr(self, "cloud_google_btn"):
+            self.cloud_google_btn.setEnabled(True)
+            self.cloud_github_btn.setEnabled(True)
+        if not res.get("ok"):
+            if res.get("error") == "cancelled":
+                self._cloud_set_status(t("Sign-in cancelled"))
+                return
+            self._cloud_set_status(
+                tf("⚠ Sign-in failed: {err}", err=res.get("error", "")), warn=True)
+            QMessageBox.warning(self, t("Rakez Cloud"),
+                                tf("Could not sign in:\n\n{err}", err=res.get("error", "")))
+            return
+        self._cloud_account_cache = load_account(DATA_DIR)
+        self.app_settings["cloud_url"] = res.get("url") or self.app_settings.get("cloud_url", "")
+        self.app_settings["cloud_enabled"] = True
+        save_settings(DATA_DIR, self.app_settings)
+        if hasattr(self, "cloud_enabled_check"):
+            self.cloud_enabled_check.blockSignals(True)
+            self.cloud_enabled_check.setChecked(True)
+            self.cloud_enabled_check.blockSignals(False)
+        user = res.get("user") or {}
+        self._cloud_set_status(tf("✓ Signed in as {who} - syncing...",
+                                  who=user.get("email") or user.get("name") or "?"))
+        self._refresh_cloud_ui()
+        self._update_cloud_timer()
+        self._cloud_sync_now()
+
+    def _on_cloud_enabled_toggled(self, checked: bool):
+        if checked and not self._cloud_signed_in():
+            if hasattr(self, "cloud_enabled_check"):
+                self.cloud_enabled_check.blockSignals(True)
+                self.cloud_enabled_check.setChecked(False)
+                self.cloud_enabled_check.blockSignals(False)
+            QMessageBox.information(self, t("Rakez Cloud"),
+                                    t("Sign in first to turn on automatic sync."))
+            return
+        self.app_settings["cloud_enabled"] = bool(checked)
+        save_settings(DATA_DIR, self.app_settings)
+        self._update_cloud_timer()
+        if checked:
+            self._cloud_set_status(t("Auto-sync on - every 2 minutes"))
+            self._cloud_sync_now()
+        else:
+            self._cloud_set_status(t("Auto-sync off - local mode"))
+
+    def _update_cloud_timer(self):
+        timer = getattr(self, "_cloud_sync_timer", None)
+        if timer is None:
+            return
+        if self.app_settings.get("cloud_enabled") and self._cloud_signed_in():
+            timer.start()
+        else:
+            timer.stop()
+
+    def _cloud_sync_now(self):
+        account = self._cloud_account()
+        if not account.get("token") or not account.get("url"):
+            return
+        if getattr(self, "_cloud_sync_thread", None) is not None \
+                and self._cloud_sync_thread.is_alive():
+            return
+        self._cloud_set_status(t("🔄 syncing..."))
+        self._cloud_sync_thread = _CloudSyncWorker(account, self.storage, self)
+        self._cloud_sync_thread.done.connect(self._on_cloud_sync_done)
+        self._cloud_sync_thread.start()
+
+    def _on_cloud_sync_done(self, res: dict):
+        if not res.get("ok"):
+            err = res.get("error") or t("Unknown error")
+            self._cloud_set_status(tf("⚠ Sync failed: {err}", err=err), warn=True)
+            return
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+        self.app_settings["cloud_last_sync"] = stamp
+        save_settings(DATA_DIR, self.app_settings)
+        applied = res.get("applied") or {}
+        n_tasks = int(applied.get("todos") or 0)
+        n_projects = int(applied.get("projects") or 0)
+        if n_tasks or n_projects:
+            self._load_todos_list()
+            self._refresh_task_dropdown()
+        if int(applied.get("sessions") or 0):
+            self._load_analytics()
+        self._cloud_set_status(
+            tf("✓ Synced · {when} · {tasks} task update(s), {projects} project update(s)",
+               when=stamp, tasks=n_tasks, projects=n_projects))
+
+    def _cloud_sign_out(self):
+        account = self._cloud_account()
+        if account.get("token"):
+            def worker():
+                try:
+                    CloudClient(account.get("url", ""), account.get("token", "")).logout()
+                except Exception:
+                    pass
+            threading.Thread(target=worker, daemon=True).start()
+        clear_account(DATA_DIR)
+        self._cloud_account_cache = {}
+        self.app_settings["cloud_enabled"] = False
+        save_settings(DATA_DIR, self.app_settings)
+        if hasattr(self, "cloud_enabled_check"):
+            self.cloud_enabled_check.blockSignals(True)
+            self.cloud_enabled_check.setChecked(False)
+            self.cloud_enabled_check.blockSignals(False)
+        self._update_cloud_timer()
+        self._cloud_set_status(t("Signed out - local mode"))
+        self._refresh_cloud_ui()
 
     def _settings_updates_section(self) -> QWidget:
         body, layout = self._settings_section()
@@ -2579,6 +2982,11 @@ class RakezMainWindow(QMainWindow):
             s["api_port"] = int(self.api_port_spin.value())
         if hasattr(self, "api_token_edit"):
             s["api_token"] = self.api_token_edit.text().strip()
+        if hasattr(self, "cloud_url_edit"):
+            s["cloud_url"] = normalize_url(self.cloud_url_edit.text())
+            s["cloud_enabled"] = bool(self.cloud_enabled_check.isChecked())
+            self.cloud_url_edit.setText(s["cloud_url"])
+            self._update_cloud_timer()
         s.update(self._telegram_settings_from_ui())
         ok = save_settings(DATA_DIR, s)
         # apply instantly — no restart, no .env

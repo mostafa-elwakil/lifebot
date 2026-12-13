@@ -48,9 +48,10 @@ def test_settings_sidebar_sections_and_api(tmp_path, monkeypatch):
     win = rl.RakezMainWindow(store)
     try:
         # --- sidebar wiring ---
-        assert len(win._settings_nav_buttons) == 6
+        assert len(win._settings_nav_buttons) == 7
         assert win._settings_section_ids == [
-            "general", "appearance", "widget", "integrations", "api", "updates"]
+            "general", "appearance", "widget", "integrations", "api", "cloud",
+            "updates"]
         assert win._settings_stack.currentIndex() == 0
         assert win._settings_nav_buttons[0].isChecked()
 
@@ -74,9 +75,19 @@ def test_settings_sidebar_sections_and_api(tmp_path, monkeypatch):
             "tg_reports_check", "tg_daily_check", "tg_hour_spin",
             "telegram_status_label", "update_btn", "update_install_btn",
             "update_label", "settings_status", "api_port_spin", "api_token_edit",
-            "api_toggle_btn", "api_status_label",
+            "api_toggle_btn", "api_status_label", "cloud_url_edit",
+            "cloud_check_btn", "cloud_google_btn", "cloud_github_btn",
+            "cloud_signout_btn", "cloud_enabled_check", "cloud_sync_btn",
+            "cloud_status_label", "cloud_account_label",
         ):
             assert hasattr(win, name), name
+
+        # --- cloud sync is opt-in: no account, no sync ---
+        assert win._cloud_account() == {}
+        assert win.cloud_signout_btn.isEnabled() is False
+        assert win.cloud_sync_btn.isEnabled() is False
+        assert win.cloud_enabled_check.isEnabled() is False
+        assert win.cloud_enabled_check.isChecked() is False
 
         # --- the API section really serves the app data ---
         port = _free_port()
@@ -117,6 +128,38 @@ def test_settings_sidebar_sections_and_api(tmp_path, monkeypatch):
     finally:
         i18n.set_language("en")
         win._stop_api_server()
+        win.close()
+        store.close()
+
+
+def test_cloud_settings_section_and_saved_url(tmp_path, monkeypatch):
+    _app_instance()
+    monkeypatch.setattr(rl, "DATA_DIR", tmp_path)
+    store = SqliteStorage(data_dir=tmp_path)
+    win = rl.RakezMainWindow(store)
+    try:
+        win._jump_to_settings("cloud")
+        assert win._settings_stack.currentIndex() == 5
+        assert win._settings_nav_buttons[5].isChecked()
+
+        # a URL is normalised (https added) and saved with the toggle
+        win.cloud_url_edit.setText("cloud.example.com/")
+        win._save_settings()
+        cfg = load_settings(tmp_path)
+        assert cfg["cloud_url"] == "https://cloud.example.com"
+        assert win.cloud_url_edit.text() == "https://cloud.example.com"
+        assert cfg["cloud_enabled"] is win.cloud_enabled_check.isChecked()
+
+        # Arabic rebuild keeps the section and translates the sidebar
+        win.lang_combo.setCurrentIndex(win.lang_combo.findData("ar"))
+        assert i18n.is_arabic()
+        assert win._settings_stack.currentIndex() == 5
+        assert win._settings_nav_buttons[5].text() == "☁️ السحابة"
+        assert win.cloud_account_label.text() == "○ الوضع المحلي — لم تسجّل الدخول"
+        assert win.cloud_status_label.text() == "لم تتم أي مزامنة بعد"
+        assert win.cloud_sync_btn.isEnabled() is False
+    finally:
+        i18n.set_language("en")
         win.close()
         store.close()
 

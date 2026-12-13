@@ -1,8 +1,13 @@
 """Core data models for Lifebot."""
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
+
+
+def utcnow() -> str:
+    """Naive UTC ISO timestamp - used for last-write-wins sync comparisons."""
+    return datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec="microseconds")
 
 
 @dataclass
@@ -21,6 +26,8 @@ class Todo:
     google_id: str = ""
     joplin_id: str = ""
     notion_id: str = ""
+    # last local/remote change (UTC) - powers cloud last-write-wins
+    updated_at: str = field(default_factory=utcnow)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -48,6 +55,7 @@ class Todo:
             google_id=str(d.get("google_id") or ""),
             joplin_id=str(d.get("joplin_id") or ""),
             notion_id=str(d.get("notion_id") or ""),
+            updated_at=str(d.get("updated_at") or utcnow()),
         )
 
 

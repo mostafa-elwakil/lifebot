@@ -1,6 +1,13 @@
 """IntegrationHub: storage events fan out to Google Tasks, Joplin, Notion."""
+from datetime import datetime, timedelta
+
 from core.storage import SqliteStorage
 from core.sync import IntegrationHub, _recent
+
+
+def _recent_iso(days: int = 2) -> str:
+    """A timestamp inside the 14-day title-match window, whatever today is."""
+    return (datetime.now() - timedelta(days=days)).isoformat()
 
 
 class FakeJoplin:
@@ -236,7 +243,7 @@ def test_pull_matches_title_when_task_has_no_external_id(tmp_path):
     hub.attach()
     google.remote = [{"id": "google-9", "title": "  old   LOCAL task ",
                       "completed": True, "completed_at": "",
-                      "updated": "2026-11-28T10:00:00Z"}]
+                      "updated": _recent_iso()}]
 
     res = hub.pull()
     assert res["google"] == 1

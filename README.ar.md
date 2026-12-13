@@ -45,6 +45,12 @@
 - **Sync now** يسحب المهام المكتملة من الخدمات ويزامن كل المهام دفعة واحدة، و**Test connection** يتحقق فعليًا من الصلاحيات برسائل واضحة.
 - تفضّل التحكم اليدوي؟ أوقف **المزامنة ثنائية الاتجاه** من **Settings → Integrations**.
 
+### ☁️ مزامنة سحابية اختيارية (ركّز السحابي)
+- **محلي افتراضيًا ويعمل أوفلاين تمامًا**: ركّز لا يحتاج حسابًا أبدًا — يستخدم قاعدته المحلية، وتسجيل الدخول اختيار تشغّله أو توقفه وقتما تريد.
+- سجّل الدخول بـ**Google أو GitHub** من **Settings → ☁️ Cloud** لمزامنة المهام والمشاريع وسجل التركيز بين أجهزتك.
+- **السيرفر مرفق داخل المستودع**: `server/` لا يحتاج أي مكتبات خارجية، ومعه `Dockerfile` و`docker-compose.yml` ودليل كامل لـVPS في [`docs/CLOUD.md`](docs/CLOUD.md).
+- حل التعارضات بآخر تعديل مع سجلات الحذف (tombstones)، فحذف مهمة من جهاز لا يلغيها من جهاز آخر، وبدون تكرار في سجل التركيز.
+
 ### 📊 تحليلات وتقدّم
 - دقائق التركيز خلال 7 أيام، توزيع الدقائق حسب التصنيف، الأيام المتتالية (Streak)، المهام المنجزة.
 
@@ -132,7 +138,7 @@ python -m cli.app add "تصميم الصفحة" --project Website --priority hig
 python -m cli.app projects
 python -m cli.app stats --days 7
 python -m cli.app google-test          # فحص ربط Google
-python -m pytest tests -q              # 122 اختبارًا
+python -m pytest tests -q              # 138 اختبارًا
 ```
 
 ---
@@ -199,6 +205,16 @@ joplin:
 
 > عنوان الصفحة يُحفظ في خاصية العنوان الموجودة أصلًا في القاعدة، لذلك تصلح أي قاعدة. وإتمام المهمة في ركّز يعلّم `Done` في Notion أيضًا.
 
+### ربط سيرفر ركّز السحابي (اختياري)
+
+1. على السيرفر: اضبط `RAKEZ_CLOUD_PUBLIC_URL` ثم تطبيق **Google** OAuth و/أو **GitHub** OAuth (روابط العودة في [`server/README.md`](server/README.md)).
+2. في ركّز ← **Settings → ☁️ Cloud**: الصق عنوان السيرفر ← **🔍 فحص السيرفر** (يعرض خيارات الدخول المتاحة).
+3. اضغط **🔐 الدخول بحساب Google** أو **🐙 الدخول بحساب GitHub** — يُفتح المتصفح، ويحفظ التطبيق التوكن في `cloud.json` بعد إكمال الدخول.
+4. فعّل **المزامنة التلقائية** (كل دقيقتين) أو اضغط **🔄 مزامنة الآن** وقتما تريد.
+5. **تسجيل الخروج** متاح دائمًا: بياناتك المحلية تبقى كما هي ويعود التطبيق للوضع المحلي.
+
+> ملف التوكن خاص بكل جهاز: سجّل الدخول مرة على كل جهاز. ولإلغاء جهاز من جهة السيرفر، سجّل الخروج منه — يحذف السيرفر الجلسة المشفّرة.
+
 ---
 
 ## 🖥️ الاستخدام | Usage
@@ -263,10 +279,41 @@ python -m cli.app serve --port 8765
 
 ---
 
+## ☁️ مزامنة سحابية اختيارية (ركّز السحابي)
+
+ركّز محلي أولًا: التطبيق يعمل بدون حساب وبدون إنترنت وبدون سيرفر. المزامنة
+السحابية **اختيارية** تشارك المهام والمشاريع وسجل التركيز بين أجهزتك.
+
+**من التطبيق:** **Settings → ☁️ Cloud** ← أدخل عنوان السيرفر ← **فحص السيرفر**
+← **تسجيل الدخول بـGoogle** أو **بـGitHub** (يُفتح المتصفح ويُكمل التطبيق وحده)
+← فعّل **المزامنة التلقائية** (كل دقيقتين، وعند التشغيل، وعند **مزامنة الآن**).
+
+**من الطرفية:**
+
+```bash
+python -m cli.app cloud-login --url https://cloud.example.com --provider google
+python -m cli.app cloud-status
+python -m cli.app cloud-sync
+python -m cli.app cloud-logout
+```
+
+**شغّل سيرفرك الخاص** (بدون مكتبات خارجية، ومع Docker):
+
+```bash
+cp server/.env.example server/.env     # رابط HTTPS العام + بيانات OAuth
+docker compose up -d
+curl https://cloud.example.com/health
+```
+
+الدليل الكامل — تطبيقات OAuth، بروكسي HTTPS، النسخ الاحتياطي، وحل المشاكل:
+[`docs/CLOUD.md`](docs/CLOUD.md) و[`server/README.md`](server/README.md).
+
+---
+
 ## 🧪 التطوير والبناء
 
 ```bash
-python -m pytest tests -q          # 122 اختبارًا
+python -m pytest tests -q          # 138 اختبارًا
 
 python packaging/build_windows.py  # dist/Rakez.exe
 iscc packaging/Rakez.iss           # dist/Rakez-Setup-<version>.exe
@@ -301,7 +348,7 @@ cli/app.py            أوامر Typer
 config/               config.yaml + prompt.py
 website/              الموقع التسويقي (GitHub Pages)
 packaging/            PyInstaller + Inno Setup + Linux
-tests/                122 اختبارًا
+tests/                138 اختبارًا
 ```
 
 ---

@@ -1,0 +1,33 @@
+# Rakez Cloud - optional self-hosted sync server for the Rakez desktop app.
+#
+#   1. cp server/.env.example server/.env   and fill in the OAuth apps
+#   2. docker compose up -d
+#   3. put an HTTPS reverse proxy in front (see docs/CLOUD.md)
+#
+# The desktop app works fully offline; this server is only needed when you
+# want the same tasks on several devices.
+services:
+  cloud:
+    build:
+      context: ./server
+    image: rakez-cloud:latest
+    restart: unless-stopped
+    env_file:
+      - ./server/.env
+    environment:
+      RAKEZ_CLOUD_DATA: /data
+      RAKEZ_CLOUD_HOST: 0.0.0.0
+      RAKEZ_CLOUD_PORT: 8080
+    ports:
+      - "8080:8080"
+    volumes:
+      - rakez-cloud-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 10s
+
+volumes:
+  rakez-cloud-data:

@@ -1,6 +1,7 @@
 """SQLite storage with JSON migration. Backward compatible API."""
 from __future__ import annotations
 import functools
+import hashlib
 import json
 import sqlite3
 import threading
@@ -8,7 +9,19 @@ import uuid
 from pathlib import Path
 from datetime import datetime, timedelta
 
-from .models import Todo, FocusSession
+from .models import Todo, FocusSession, utcnow
+
+
+def _now() -> str:
+    """UTC timestamp with microseconds - the ordering key for cloud sync."""
+    return utcnow()
+
+
+def _session_key(session: dict) -> str:
+    """Stable id for a focus session so devices never duplicate history."""
+    raw = "|".join(str(session.get(k, "")) for k in (
+        "timestamp", "task", "kind", "duration_min", "category"))
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
 def _locked(method):
@@ -61,16 +74,25 @@ class SqliteStorage:
             completed INTEGER DEFAULT 0, priority TEXT DEFAULT 'medium',
             estimate_pomodoros INTEGER DEFAULT 1, done_pomodoros INTEGER DEFAULT 0,
             project_id TEXT DEFAULT '', created_at TEXT, completed_at TEXT DEFAULT '',
-            google_id TEXT DEFAULT '', joplin_id TEXT DEFAULT '', notion_id TEXT DEFAULT ''
+            google_id TEXT DEFAULT '', joplin_id TEXT DEFAULT '', notion_id TEXT DEFAULT '',
+            updated_at TEXT DEFAULT ''
         )""")
         cur.execute("""
         CREATE TABLE IF NOT EXISTS sessions(
             id INTEGER PRIMARY KEY AUTOINCREMENT, task TEXT, category TEXT,
-            duration_min INTEGER, kind TEXT DEFAULT 'focus', timestamp TEXT
+            duration_min INTEGER, kind TEXT DEFAULT 'focus', timestamp TEXT,
+            sync_key TEXT DEFAULT '', cloud_synced INTEGER DEFAULT 0
         )""")
         cur.execute("""
         CREATE TABLE IF NOT EXISTS projects(
-            id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at TEXT
+            id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at TEXT,
+            updated_at TEXT DEFAULT ''
+        )""")
+        # deleted records travel to other devices so deletes are not undone
+        cur.execute("""
+        CREATE TABLE IF NOT EXISTS tombstones(
+            kind TEXT NOT NULL, id TEXT NOT NULL, updated_at TEXT DEFAULT '',
+            PRIMARY KEY(kind, id)
         )""")
         self._conn.commit()
         # old DBs: add the project_id column if missing
@@ -92,6 +114,33 @@ class SqliteStorage:
                 self._conn.commit()
             except sqlite3.OperationalError:
                 pass  # column already exists
+        # cloud sync: change timestamps + session keys (added in 2.5.0)
+        for table, columns in (
+            ("todos", ("updated_at",)),
+            ("projects", ("updated_at",)),
+            ("sessions", ("sync_key", "cloud_synced")),
+        ):
+            for column in columns:
+                if column == "cloud_synced":
+                    ddl = f"ALTER TABLE {table} ADD COLUMN {column} INTEGER DEFAULT 0"
+                else:
+                    ddl = f"ALTER TABLE {table} ADD COLUMN {column} TEXT DEFAULT ''"
+                try:
+                    self._conn.execute(ddl)
+                    self._conn.commit()
+                except sqlite3.OperationalError:
+                    pass  # column already exists
+        # backfill: rows created before cloud sync get their last known timestamp
+        self._conn.execute(
+            "UPDATE todos SET updated_at=COALESCE(NULLIF(updated_at,''), created_at) "
+            "WHERE updated_at IS NULL OR updated_at=''")
+        self._conn.execute(
+            "UPDATE projects SET updated_at=COALESCE(NULLIF(updated_at,''), created_at) "
+            "WHERE updated_at IS NULL OR updated_at=''")
+        self._conn.execute(
+            "UPDATE sessions SET sync_key=hex(randomblob(20)) "
+            "WHERE sync_key IS NULL OR sync_key=''")
+        self._conn.commit()
 
     def _migrate_json_once(self):
         cur = self._conn.cursor()
@@ -126,7 +175,7 @@ class SqliteStorage:
     _INSERT_SQL = (
         "INSERT OR REPLACE INTO todos(id,title,category,completed,priority,"
         "estimate_pomodoros,done_pomodoros,project_id,created_at,completed_at,"
-        "google_id,joplin_id,notion_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"
+        "google_id,joplin_id,notion_id,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
     )
 
     @_locked
@@ -136,7 +185,7 @@ class SqliteStorage:
             (todo.id, todo.title, todo.category, int(todo.completed), todo.priority,
              todo.estimate_pomodoros, todo.done_pomodoros, todo.project_id,
              todo.created_at, todo.completed_at, todo.google_id, todo.joplin_id,
-             todo.notion_id),
+             todo.notion_id, todo.updated_at or _now()),
         )
         if commit:
             self._conn.commit()
@@ -160,7 +209,8 @@ class SqliteStorage:
                     (todo.id, todo.title, todo.category, int(todo.completed),
                      todo.priority, todo.estimate_pomodoros, todo.done_pomodoros,
                      todo.project_id, todo.created_at, todo.completed_at,
-                     todo.google_id, todo.joplin_id, todo.notion_id),
+                     todo.google_id, todo.joplin_id, todo.notion_id,
+                     todo.updated_at),
                 )
 
     # --- integration events ---
@@ -194,18 +244,31 @@ class SqliteStorage:
 
     @_locked
     def log_session(self, session: dict):
+        payload = {
+            "task": session.get("task", ""),
+            "category": session.get("category", "Deep Work"),
+            "duration_min": int(session.get("duration_min", 25)),
+            "kind": session.get("kind", "focus"),
+            "timestamp": session.get("timestamp") or datetime.now().isoformat(),
+        }
+        key = _session_key(payload)
+        exists = self._conn.execute(
+            "SELECT 1 FROM sessions WHERE sync_key=? LIMIT 1", (key,)).fetchone()
+        if exists:
+            return  # already logged (e.g. pulled from the cloud)
         self._conn.execute(
-            "INSERT INTO sessions(task,category,duration_min,kind,timestamp) VALUES(?,?,?,?,?)",
-            (session.get("task", ""), session.get("category", "Deep Work"),
-             int(session.get("duration_min", 25)), session.get("kind", "focus"),
-             session.get("timestamp") or datetime.now().isoformat()),
+            "INSERT INTO sessions(task,category,duration_min,kind,timestamp,sync_key,cloud_synced) "
+            "VALUES(?,?,?,?,?,?,0)",
+            (payload["task"], payload["category"], payload["duration_min"],
+             payload["kind"], payload["timestamp"], key),
         )
         self._conn.commit()
         # auto-increment done_pomodoros for matching open task
-        if session.get("kind", "focus") == "focus":
+        if payload["kind"] == "focus":
             self._conn.execute(
-                "UPDATE todos SET done_pomodoros = done_pomodoros + 1 WHERE title = ? AND completed = 0",
-                (session.get("task", ""),),
+                "UPDATE todos SET done_pomodoros = done_pomodoros + 1, updated_at = ? "
+                "WHERE title = ? AND completed = 0",
+                (_now(), payload["task"]),
             )
             self._conn.commit()
 
@@ -220,9 +283,11 @@ class SqliteStorage:
     def set_completed(self, todo_id_or_title: str, completed: bool = True) -> bool:
         cur = self._conn.cursor()
         cur.execute(
-            "UPDATE todos SET completed=?, completed_at=? WHERE id=? OR title=?",
+            "UPDATE todos SET completed=?, completed_at=?, updated_at=? "
+            "WHERE id=? OR title=?",
             (int(completed),
              datetime.now().isoformat() if completed else "",
+             _now(),
              todo_id_or_title, todo_id_or_title),
         )
         self._conn.commit()
@@ -235,8 +300,14 @@ class SqliteStorage:
     @_locked
     def delete_todo(self, todo_id_or_title: str) -> bool:
         todo = self.get_todo(todo_id_or_title)
+        if todo is None:
+            return False
+        now = _now()
         cur = self._conn.cursor()
-        cur.execute("DELETE FROM todos WHERE id=? OR title=?", (todo_id_or_title, todo_id_or_title))
+        cur.execute("DELETE FROM todos WHERE id=?", (todo["id"],))
+        self._conn.execute(
+            "INSERT OR REPLACE INTO tombstones(kind,id,updated_at) VALUES('todo',?,?)",
+            (todo["id"], now))
         self._conn.commit()
         if cur.rowcount > 0:
             self._emit("deleted", todo)
@@ -248,6 +319,11 @@ class SqliteStorage:
         cur = self._conn.cursor()
         cur.execute("SELECT * FROM todos WHERE completed=1")
         removed = [dict(r) | {"completed": True} for r in cur.fetchall()]
+        now = _now()
+        for todo in removed:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO tombstones(kind,id,updated_at) VALUES('todo',?,?)",
+                (todo["id"], now))
         cur.execute("DELETE FROM todos WHERE completed=1")
         self._conn.commit()
         for todo in removed:
@@ -270,7 +346,7 @@ class SqliteStorage:
         row = self.get_todo(todo_id_or_title)
         if row is None:
             return None
-        sets, vals = [], []
+        sets, vals = ["updated_at=?"], [_now()]
         for k, v in fields.items():
             if k not in allowed:
                 continue
@@ -362,8 +438,8 @@ class SqliteStorage:
         pid = uuid.uuid4().hex[:8]
         created = {"id": pid, "name": name, "created_at": datetime.now().isoformat()}
         self._conn.execute(
-            "INSERT INTO projects(id,name,created_at) VALUES(?,?,?)",
-            (pid, name, created["created_at"]))
+            "INSERT INTO projects(id,name,created_at,updated_at) VALUES(?,?,?,?)",
+            (pid, name, created["created_at"], _now()))
         self._conn.commit()
         created.update(total=0, done=0, pct=0)
         return created
@@ -411,9 +487,14 @@ class SqliteStorage:
         row = cur.fetchone()
         if row is None:
             return False
-        self._conn.execute("UPDATE todos SET project_id='' WHERE project_id=?",
-                           (row["id"],))
+        now = _now()
+        self._conn.execute(
+            "UPDATE todos SET project_id='', updated_at=? WHERE project_id=?",
+            (now, row["id"]))
         self._conn.execute("DELETE FROM projects WHERE id=?", (row["id"],))
+        self._conn.execute(
+            "INSERT OR REPLACE INTO tombstones(kind,id,updated_at) VALUES('project',?,?)",
+            (row["id"], now))
         self._conn.commit()
         return True
 
@@ -424,6 +505,152 @@ class SqliteStorage:
         cur.execute("SELECT * FROM todos WHERE project_id=? ORDER BY completed, created_at",
                     (project_id,))
         return [dict(r) | {"completed": bool(r["completed"])} for r in cur.fetchall()]
+
+    # --- cloud sync (Rakez Cloud or a self-hosted server) ---
+    @_locked
+    def sync_state(self, include_sessions: bool = True) -> dict:
+        """Everything a sync client needs to push + merge (never raises)."""
+        todo_rows = [dict(r) | {"completed": bool(r["completed"])}
+                     for r in self._conn.execute("SELECT * FROM todos").fetchall()]
+        project_rows = [dict(r) for r in
+                        self._conn.execute("SELECT * FROM projects").fetchall()]
+        tombs = [dict(r) for r in
+                 self._conn.execute("SELECT * FROM tombstones").fetchall()]
+        sessions: list[dict] = []
+        if include_sessions:
+            for r in self._conn.execute(
+                    "SELECT * FROM sessions WHERE cloud_synced=0").fetchall():
+                sessions.append({
+                    "sync_key": r["sync_key"], "task": r["task"],
+                    "category": r["category"], "duration_min": r["duration_min"],
+                    "kind": r["kind"], "timestamp": r["timestamp"],
+                })
+        return {"todos": todo_rows, "projects": project_rows,
+                "tombstones": tombs, "sessions": sessions}
+
+    @_locked
+    def mark_sessions_synced(self, keys: list[str]) -> int:
+        """Mark pushed sessions so they are not sent again."""
+        if not keys:
+            return 0
+        total = 0
+        for key in keys:
+            cur = self._conn.execute(
+                "UPDATE sessions SET cloud_synced=1 WHERE sync_key=?", (key,))
+            total += max(0, cur.rowcount)
+        self._conn.commit()
+        return total
+
+    @_locked
+    def apply_remote(self, payload: dict) -> dict:
+        """Merge a server snapshot into the local DB (last write wins).
+
+        The server returns the full picture, so this also imports tasks created
+        on another device and removes ones deleted there. Integration events
+        are emitted only for visible changes (new / completed / deleted).
+        """
+        changed = {"todos": 0, "projects": 0, "sessions": 0, "deleted": 0}
+        events: list[tuple[str, dict]] = []
+        try:
+            for tomb in payload.get("tombstones") or []:
+                kind = str(tomb.get("kind") or "")
+                rid = str(tomb.get("id") or "")
+                ts = str(tomb.get("updated_at") or "")
+                if not rid:
+                    continue
+                applied_delete = False
+                if kind == "todo":
+                    local = self.get_todo(rid)
+                    if local and (local.get("updated_at") or "") <= ts:
+                        self._conn.execute("DELETE FROM todos WHERE id=?", (rid,))
+                        changed["deleted"] += 1
+                        events.append(("deleted", local))
+                        applied_delete = True
+                elif kind == "project":
+                    row = self._conn.execute(
+                        "SELECT * FROM projects WHERE id=?", (rid,)).fetchone()
+                    if row and (row["updated_at"] or "") <= ts:
+                        self._conn.execute("DELETE FROM projects WHERE id=?", (rid,))
+                        changed["deleted"] += 1
+                        applied_delete = True
+                # keep the tombstone only when it actually won; a newer local
+                # edit must not be shadowed by a stale remote delete
+                if ts and applied_delete:
+                    self._conn.execute(
+                        "INSERT OR REPLACE INTO tombstones(kind,id,updated_at) "
+                        "VALUES(?,?,?)", (kind, rid, ts))
+
+            for p in payload.get("projects") or []:
+                pid = str(p.get("id") or "")
+                name = (p.get("name") or "").strip()
+                if not pid or not name:
+                    continue
+                ts = str(p.get("updated_at") or "")
+                tomb = self._conn.execute(
+                    "SELECT updated_at FROM tombstones WHERE kind='project' AND id=?",
+                    (pid,)).fetchone()
+                if tomb is not None and (tomb["updated_at"] or "") >= ts:
+                    continue  # deleted here more recently than this snapshot
+                row = self._conn.execute(
+                    "SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
+                if row is not None and (row["updated_at"] or "") > ts:
+                    continue
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO projects(id,name,created_at,updated_at) "
+                    "VALUES(?,?,?,?)",
+                    (pid, name, p.get("created_at") or datetime.now().isoformat(),
+                     ts or _now()))
+                changed["projects"] += 1
+
+            for t in payload.get("todos") or []:
+                tid = str(t.get("id") or "")
+                if not tid or not (t.get("title") or "").strip():
+                    continue
+                ts = str(t.get("updated_at") or "")
+                local = self.get_todo(tid)
+                tomb = self._conn.execute(
+                    "SELECT updated_at FROM tombstones WHERE kind='todo' AND id=?",
+                    (tid,)).fetchone()
+                if tomb is not None and (tomb["updated_at"] or "") >= ts:
+                    continue  # deleted here more recently than this snapshot
+                if local is not None and (local.get("updated_at") or "") > ts:
+                    continue
+                todo = Todo.from_dict(t)
+                self._insert_todo(todo, commit=False)
+                changed["todos"] += 1
+                if local is None:
+                    events.append(("completed" if todo.completed else "created",
+                                   todo.to_dict()))
+                elif bool(local["completed"]) != bool(todo.completed):
+                    events.append(("completed" if todo.completed else "reopened",
+                                   todo.to_dict()))
+                elif any(local.get(k) != todo.to_dict().get(k) for k in
+                         ("title", "category", "priority", "project_id")):
+                    events.append(("updated", todo.to_dict()))
+
+            for s in payload.get("sessions") or []:
+                key = str(s.get("sync_key") or "") or _session_key(s)
+                exists = self._conn.execute(
+                    "SELECT 1 FROM sessions WHERE sync_key=? LIMIT 1",
+                    (key,)).fetchone()
+                if exists:
+                    continue
+                self._conn.execute(
+                    "INSERT INTO sessions(task,category,duration_min,kind,timestamp,"
+                    "sync_key,cloud_synced) VALUES(?,?,?,?,?,?,1)",
+                    (s.get("task", ""), s.get("category", "Deep Work"),
+                     int(s.get("duration_min", 25) or 25), s.get("kind", "focus"),
+                     s.get("timestamp") or datetime.now().isoformat(), key))
+                changed["sessions"] += 1
+            self._conn.commit()
+        except Exception:
+            try:
+                self._conn.rollback()
+            except Exception:
+                pass
+        for event, todo in events:
+            self._emit(event, todo)
+        return changed
 
     # --- stats ---
     @_locked

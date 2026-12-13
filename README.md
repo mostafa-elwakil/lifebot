@@ -45,6 +45,12 @@
 - **Sync now** pulls remote completions and backfills everything in one click, and **Test connection** really checks your permissions with friendly, actionable errors.
 - Prefer manual control? Turn off **Two-way sync** in **Settings → Integrations**.
 
+### ☁️ Optional cloud sync (Rakez Cloud)
+- **Local by default and fully offline**: Rakez never needs an account — it keeps using its own local database, and signing in is a choice you can turn on or off at any time.
+- Sign in with **Google or GitHub** from **Settings → ☁️ Cloud** to keep tasks, projects and focus history in sync across your devices.
+- **Self-hosted server included**: `server/` uses only the Python standard library and ships with a `Dockerfile`, `docker-compose.yml` and a full VPS guide in [`docs/CLOUD.md`](docs/CLOUD.md).
+- Conflict handling is last-write-wins with tombstones, so a delete on one device is never undone by another; no duplicates in the focus history.
+
 ### 📊 Analytics and progress
 - Focus minutes over the last 7 days, minutes per category, streak, and completed tasks.
 
@@ -134,7 +140,7 @@ python -m cli.app add "Design the landing page" --project Website --priority hig
 python -m cli.app projects
 python -m cli.app stats --days 7
 python -m cli.app google-test          # check the Google connection
-python -m pytest tests -q              # 122 tests
+python -m pytest tests -q              # 138 tests
 ```
 
 ---
@@ -201,6 +207,17 @@ Bot commands: `/report` · `/tasks` · `/done N` · `/done id` · `/add title | 
 
 > The page title uses the database's existing title property, so any table works. Completing a task in Rakez ticks `Done` in Notion too.
 
+### Connecting a Rakez Cloud server (optional)
+
+1. On the server, set `RAKEZ_CLOUD_PUBLIC_URL`, then a **Google** OAuth app and/or a **GitHub** OAuth app (redirect URIs are in [`server/README.md`](server/README.md)).
+2. In Rakez → **Settings → ☁️ Cloud**: paste the server URL → **🔍 Check server** (it lists the available sign-in options).
+3. Press **🔐 Sign in with Google** or **🐙 Sign in with GitHub** — the browser opens, and the app stores the token in `cloud.json` when you finish.
+4. Tick **Sync with Rakez Cloud automatically** (every 2 minutes) or press **🔄 Sync now** whenever you want.
+5. **Sign out** at any time: the local data stays untouched and the app goes back to local-only mode.
+
+> The token file is per-machine: sign in on each device once. To revoke a device server-side, sign out from that device — the server deletes the hashed session.
+
+
 ---
 
 ## 🖥️ Usage
@@ -266,10 +283,43 @@ python -m cli.app serve --port 8765
 
 ---
 
+## ☁️ Optional cloud sync (Rakez Cloud)
+
+Rakez is local-first: the desktop app keeps working with no account, no
+network and no server. Cloud sync is an **optional** extra that shares tasks,
+projects and focus history between your devices.
+
+**Desktop app:** **Settings → ☁️ Cloud** → enter the server URL → **Check server**
+→ **Sign in with Google** or **Sign in with GitHub** (your browser opens and the
+app finishes on its own) → tick *Sync with Rakez Cloud automatically*
+(every 2 minutes, at startup, and whenever you press **Sync now**).
+
+**CLI:**
+
+```bash
+python -m cli.app cloud-login --url https://cloud.example.com --provider google
+python -m cli.app cloud-status
+python -m cli.app cloud-sync
+python -m cli.app cloud-logout
+```
+
+**Run your own server** (no dependencies, Docker included):
+
+```bash
+cp server/.env.example server/.env     # public HTTPS URL + OAuth app credentials
+docker compose up -d
+curl https://cloud.example.com/health
+```
+
+Full walkthrough - OAuth apps, HTTPS reverse proxy, backups, troubleshooting:
+[`docs/CLOUD.md`](docs/CLOUD.md) and [`server/README.md`](server/README.md).
+
+---
+
 ## 🧪 Development and build
 
 ```bash
-python -m pytest tests -q          # 91 tests
+python -m pytest tests -q          # 138 tests
 
 python packaging/build_windows.py  # dist/Rakez.exe
 iscc packaging/Rakez.iss           # dist/Rakez-Setup-<version>.exe

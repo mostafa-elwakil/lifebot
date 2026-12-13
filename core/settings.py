@@ -34,6 +34,10 @@ DEFAULTS = {
     # --- local HTTP API (Settings → API) ---
     "api_port": 8765,
     "api_token": "",
+    # --- optional Rakez Cloud account (token lives in cloud.json) ---
+    "cloud_url": "",
+    "cloud_enabled": False,
+    "cloud_last_sync": "",
 }
 
 ACCENTS = {
@@ -151,6 +155,9 @@ def load_settings(data_dir: str | Path) -> dict:
     except (TypeError, ValueError):
         cfg["api_port"] = 8765
     cfg["api_token"] = str(cfg.get("api_token") or "").strip()
+    cfg["cloud_url"] = str(cfg.get("cloud_url") or "").strip().rstrip("/")
+    cfg["cloud_enabled"] = bool(cfg.get("cloud_enabled", False))
+    cfg["cloud_last_sync"] = str(cfg.get("cloud_last_sync") or "").strip()
     cfg["notion_token"] = str(cfg.get("notion_token") or "").strip()
     cfg["notion_database_id"] = str(cfg.get("notion_database_id") or "").strip()
     cfg["auto_sync"] = bool(cfg.get("auto_sync", True))

@@ -16,6 +16,8 @@ Rakez.spec
 # Local user data and secrets (per-machine, never commit)
 .env
 .env.local
+# Rakez Cloud server data when run locally (python -m server)
+cloud-data/
 data/*.db
 data/*.db-journal
 data/settings.json
