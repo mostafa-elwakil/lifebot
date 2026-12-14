@@ -258,6 +258,10 @@ AR = {
     "🖌️ Widget design & background:": "🖌️ تصميم الودجت والخلفية:",
     "Design:": "التصميم:",
     "Background:": "الخلفية:",
+    "Style:": "النمط:",
+    "Color:": "اللون:",
+    "Style sets the shape; color sets the background.":
+        "النمط يحدد الشكل، واللون يحدد الخلفية.",
     "🔆 Widget transparency:": "🔆 شفافية الودجت:",
     "Opacity:": "الشفافية:",
     "🔔 Notification sound:": "🔔 صوت التنبيه:",
@@ -319,6 +323,10 @@ AR = {
     "📅 Google Calendar + Tasks": "📅 تقويم ومهام Google",
     "Save the OAuth client ID and secret under API first, then authorize once here.":
         "احفظ معرّف وسر عميل OAuth في قسم API أولًا ثم فوّض مرة واحدة هنا.",
+    "Save the OAuth client ID and secret under API first, then authorize "
+    "once here.\nNew tasks are pushed to Google Tasks automatically.":
+        "احفظ معرّف وسر عميل OAuth في قسم API أولًا ثم فوّض مرة واحدة هنا.\n"
+        "تُرسل المهام الجديدة إلى Google Tasks تلقائيًا.",
     "✈️ Telegram": "✈️ تلجرام",
     "The bot token is stored under API. Any message you send to the bot becomes a task.":
         "توكن البوت محفوظ في قسم API. أي رسالة ترسلها للبوت تُضاف كمهمة.",
@@ -709,6 +717,12 @@ AR = {
     "here. Rakez adds the properties it needs automatically.":
         "ضع رمز التكامل في قسم API، وشارك قاعدة البيانات مع التكامل من "
         "Notion (⋯ ← Connections)، ثم الصق معرّفها هنا. يضيف ركّز "
+        "الخصائص التي يحتاجها تلقائيًا.",
+    "Paste the integration token under API.\nShare the database with "
+    "your integration in Notion (⋯ → Connections).\nPaste its ID here "
+    "— Rakez adds the properties it needs automatically.":
+        "ضع رمز التكامل في قسم API.\nشارك قاعدة البيانات مع التكامل من "
+        "Notion (⋯ ← Connections).\nالصق معرّفها هنا — يضيف ركّز "
         "الخصائص التي يحتاجها تلقائيًا.",
     "Database ID:": "معرّف قاعدة البيانات:",
     "32-character ID from the database URL":

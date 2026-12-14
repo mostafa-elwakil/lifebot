@@ -1266,18 +1266,15 @@ class RakezMainWindow(QMainWindow):
             QCheckBox::indicator:checked {{
                 background-color: {accent}; border-color: {accent};
             }}
-            QCheckBox::indicator:disabled {{
-                border-color: {border}; background-color: transparent;
-            }}
             QLabel {{ background-color: transparent; }}
             QScrollArea {{ background-color: {panel}; }}
             QScrollBar:vertical {{
-                background: {panel}; width: 14px; margin: 0;
+                background: {bg}; width: 16px; margin: 0;
                 border-left: 1px solid {border};
             }}
             QScrollBar::handle:vertical {{
-                background-color: {scroll}; border-radius: 4px;
-                min-height: 40px; margin: 3px;
+                background-color: {scroll}; border-radius: 5px;
+                min-height: 48px; margin: 3px;
             }}
             QScrollBar::handle:vertical:hover {{ background-color: {accent}; }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
@@ -1901,7 +1898,9 @@ class RakezMainWindow(QMainWindow):
         cl.addSpacing(6)
         cl.addWidget(QLabel("🖌️ Widget design & background:"))
         design_row = QHBoxLayout()
-        design_row.addWidget(QLabel("Design:"))
+        design_label = QLabel("Style:")
+        design_label.setToolTip("Shape of the floating widget")
+        design_row.addWidget(design_label)
         self.design_combo = QComboBox()
         for name in DESIGNS:
             self.design_combo.addItem(t(name), name)
@@ -1913,7 +1912,9 @@ class RakezMainWindow(QMainWindow):
                 break
         self.design_combo.currentIndexChanged.connect(self._apply_design)
         design_row.addWidget(self.design_combo)
-        design_row.addWidget(QLabel("Background:"))
+        color_label = QLabel("Color:")
+        color_label.setToolTip("Background color of the floating widget")
+        design_row.addWidget(color_label)
         self.bg_combo = QComboBox()
         for name in BACKGROUNDS:
             self.bg_combo.addItem(t(name), name)
@@ -1927,6 +1928,8 @@ class RakezMainWindow(QMainWindow):
         design_row.addWidget(self.bg_combo)
         design_row.addStretch()
         cl.addLayout(design_row)
+        cl.addWidget(self._settings_hint(
+            "Style sets the shape; color sets the background."))
 
         cl.addSpacing(6)
         cl.addWidget(QLabel("🔆 Widget transparency:"))
@@ -1995,8 +1998,8 @@ class RakezMainWindow(QMainWindow):
         layout.addSpacing(8)
         card, cl = self._settings_card("📅 Google Calendar + Tasks")
         cl.addWidget(self._settings_hint(
-            "Save the OAuth client ID and secret under API first, "
-            "then authorize once here. New tasks are pushed to Google Tasks "
+            "Save the OAuth client ID and secret under API first, then "
+            "authorize once here.\nNew tasks are pushed to Google Tasks "
             "automatically."))
         grow = QHBoxLayout()
         auth_btn = QPushButton("🔓 Authorize")
@@ -2015,9 +2018,9 @@ class RakezMainWindow(QMainWindow):
         layout.addSpacing(8)
         card, cl = self._settings_card("🗂️ Notion")
         cl.addWidget(self._settings_hint(
-            "Paste the integration token under API, share the database with "
-            "your integration in Notion (⋯ → Connections), then paste its ID "
-            "here. Rakez adds the properties it needs automatically."))
+            "Paste the integration token under API.\nShare the database with "
+            "your integration in Notion (⋯ → Connections).\nPaste its ID here "
+            "— Rakez adds the properties it needs automatically."))
         notion_row = QHBoxLayout()
         notion_row.addWidget(QLabel("Database ID:"))
         self.notion_db_edit = QLineEdit()
@@ -2221,7 +2224,8 @@ class RakezMainWindow(QMainWindow):
             "tasks, projects and focus history in sync across devices."))
 
         layout.addSpacing(10)
-        layout.addWidget(QLabel("Server URL"))
+        card, cl = self._settings_card()
+        cl.addWidget(QLabel("Server URL"))
         url_row = QHBoxLayout()
         self.cloud_url_edit = QLineEdit()
         self.cloud_url_edit.setPlaceholderText("https://cloud.example.com")
@@ -2231,12 +2235,12 @@ class RakezMainWindow(QMainWindow):
         self.cloud_check_btn.setToolTip("Call /health and see which sign-in options it offers")
         self.cloud_check_btn.clicked.connect(self._cloud_check_server)
         url_row.addWidget(self.cloud_check_btn)
-        layout.addLayout(url_row)
+        cl.addLayout(url_row)
 
-        layout.addSpacing(8)
+        cl.addSpacing(6)
         self.cloud_account_label = QLabel("")
         self.cloud_account_label.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
-        layout.addWidget(self.cloud_account_label)
+        cl.addWidget(self.cloud_account_label)
 
         login_row = QHBoxLayout()
         self.cloud_google_btn = QPushButton("🔐 Sign in with Google")
@@ -2249,7 +2253,7 @@ class RakezMainWindow(QMainWindow):
         login_row.addWidget(self.cloud_github_btn)
         login_row.addWidget(self.cloud_signout_btn)
         login_row.addStretch()
-        layout.addLayout(login_row)
+        cl.addLayout(login_row)
 
         sync_row = QHBoxLayout()
         self.cloud_enabled_check = QCheckBox("Sync with Rakez Cloud automatically")
@@ -2261,21 +2265,21 @@ class RakezMainWindow(QMainWindow):
         self.cloud_sync_btn.setToolTip("Merge with the server in both directions right now")
         self.cloud_sync_btn.clicked.connect(self._cloud_sync_now)
         sync_row.addWidget(self.cloud_sync_btn)
-        layout.addLayout(sync_row)
+        cl.addLayout(sync_row)
 
         self.cloud_status_label = QLabel("")
         self.cloud_status_label.setWordWrap(True)
         self.cloud_status_label.setFont(QFont("Segoe UI", 9))
-        layout.addWidget(self.cloud_status_label)
+        cl.addWidget(self.cloud_status_label)
+        layout.addWidget(card)
 
-        layout.addSpacing(10)
-        layout.addWidget(self._settings_rule())
-        layout.addSpacing(6)
-        layout.addWidget(self._settings_subheading("Self-hosting"))
-        layout.addWidget(self._settings_hint(
+        layout.addSpacing(8)
+        card, cl = self._settings_card("Self-hosting")
+        cl.addWidget(self._settings_hint(
             "The server is included in this repository: `python -m server` or "
             "`docker compose up -d`. It needs a Google and/or GitHub OAuth app "
             "and an HTTPS domain. See server/README.md for the full guide."))
+        layout.addWidget(card)
         layout.addStretch(1)
         self._refresh_cloud_ui()
         return body
