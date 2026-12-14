@@ -1226,12 +1226,12 @@ class RakezMainWindow(QMainWindow):
             bg, panel, border = "#f5f6fa", "#ffffff", "#d7dbe7"
             text, muted, accent, accent2 = "#1f2430", "#6b7280", "#3b6fd4", "#7c3aed"
             btn_bg, hover_text, input_bg = "#eef1f8", "#ffffff", "#ffffff"
-            scroll = "#b6bdcd"
+            scroll, card_bg = "#b6bdcd", "#f7f8fc"
         else:
             bg, panel, border = "#1a1b26", "#1f2335", "#292e42"
             text, muted, accent, accent2 = "#c0caf5", "#8b93b8", "#7aa2f7", "#bb9af7"
             btn_bg, hover_text, input_bg = "#24283b", "#1a1b26", "#24283b"
-            scroll = "#565f89"
+            scroll, card_bg = "#565f89", "#1a1b26"
         self._muted = muted
         self._scrollbar = scroll
         sidebar_border = "border-left" if is_arabic() else "border-right"
@@ -1303,7 +1303,16 @@ class RakezMainWindow(QMainWindow):
             QFrame#settingsRule {{
                 background-color: {border}; border: none; max-height: 1px;
             }}
+            QFrame#settingsCard {{
+                background-color: {card_bg}; border: 1px solid {border};
+                border-radius: 8px;
+            }}
         """)
+        # placeholders use the same readable muted color as hints
+        from PyQt6.QtGui import QPalette
+        palette = self.palette()
+        palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(muted))
+        self.setPalette(palette)
         # labels created with inline styles (inline wins over the stylesheet)
         if hasattr(self, "title_label"):
             self.title_label.setStyleSheet(f"color: {accent};")
@@ -1667,8 +1676,24 @@ class RakezMainWindow(QMainWindow):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setWidget(content)
+        # A readable column instead of full-width rows, centred in the pane so
+        # short sections look composed in both LTR and RTL.
+        content.setMaximumWidth(720)
+        holder = QWidget()
+        holder.setObjectName("settingsSection")
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        row.addStretch(1)
+        row.addWidget(content, 10, Qt.AlignmentFlag.AlignTop)
+        row.addStretch(1)
+        scroll.setWidget(holder)
         return scroll
+
+    @staticmethod
+    def _text_align():
+        return (Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignAbsolute
+                if is_arabic() else Qt.AlignmentFlag.AlignLeft)
 
     def _settings_section(self):
         body = QWidget()
@@ -1681,26 +1706,35 @@ class RakezMainWindow(QMainWindow):
     def _settings_heading(self, text: str) -> QLabel:
         label = QLabel(text)
         label.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
-        label.setAlignment(Qt.AlignmentFlag.AlignRight if is_arabic()
-                           else Qt.AlignmentFlag.AlignLeft)
+        label.setAlignment(self._text_align())
         return label
 
     def _settings_subheading(self, text: str) -> QLabel:
         label = QLabel(text)
         label.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
         label.setContentsMargins(0, 6, 0, 0)
-        label.setAlignment(Qt.AlignmentFlag.AlignRight if is_arabic()
-                           else Qt.AlignmentFlag.AlignLeft)
+        label.setAlignment(self._text_align())
         return label
 
     def _settings_hint(self, text: str) -> QLabel:
         label = QLabel(text)
-        label.setFont(QFont("Segoe UI", 8))
+        label.setFont(QFont("Segoe UI", 9))
         label.setWordWrap(True)
         label.setProperty("muted", True)
-        label.setAlignment(Qt.AlignmentFlag.AlignRight if is_arabic()
-                           else Qt.AlignmentFlag.AlignLeft)
+        label.setAlignment(self._text_align())
         return label
+
+    def _settings_card(self, title: str):
+        """A bordered group so each integration reads as one bounded block."""
+        card = QFrame()
+        card.setObjectName("settingsCard")
+        inner = QVBoxLayout(card)
+        inner.setContentsMargins(14, 10, 14, 12)
+        inner.setSpacing(6)
+        heading = self._settings_subheading(title)
+        heading.setContentsMargins(0, 0, 0, 0)
+        inner.addWidget(heading)
+        return card, inner
 
     def _settings_rule(self) -> QFrame:
         line = QFrame()
@@ -1824,7 +1858,7 @@ class RakezMainWindow(QMainWindow):
             "Changes preview immediately."))
 
         layout.addSpacing(6)
-        layout.addWidget(QLabel("🔳 Floating widget size:"))
+        layout.addWidget(QLabel("📐 Floating widget size:"))
         size_row = QHBoxLayout()
         size_row.addWidget(QLabel("Width:"))
         self.set_w_spin = QSpinBox()
@@ -1912,29 +1946,32 @@ class RakezMainWindow(QMainWindow):
         layout.addWidget(self.auto_sync_check)
 
         # --- Joplin ---
-        layout.addSpacing(8)
-        layout.addWidget(self._settings_subheading("🗒️ Joplin"))
-        layout.addWidget(self._settings_hint(
+        layout.addSpacing(6)
+        card, cl = self._settings_card("🗒️ Joplin")
+        cl.addWidget(self._settings_hint(
             "Base URL and notebook used when syncing tasks."))
         base_row = QHBoxLayout()
         base_row.addWidget(QLabel("Base:"))
         self.joplin_base_edit = QLineEdit()
         self.joplin_base_edit.setText(s.get("joplin_base", "http://127.0.0.1:41184"))
-        base_row.addWidget(self.joplin_base_edit, stretch=2)
-        base_row.addWidget(QLabel("Folder:"))
+        base_row.addWidget(self.joplin_base_edit, stretch=1)
+        cl.addLayout(base_row)
+        joplin_cols = QHBoxLayout()
+        joplin_cols.addWidget(QLabel("Folder:"))
         self.joplin_folder_edit = QLineEdit()
         self.joplin_folder_edit.setText(self.joplin_folder)
-        base_row.addWidget(self.joplin_folder_edit, stretch=2)
-        base_row.addWidget(QLabel("Tags:"))
+        joplin_cols.addWidget(self.joplin_folder_edit, stretch=2)
+        joplin_cols.addWidget(QLabel("Tags:"))
         self.joplin_tags_edit = QLineEdit()
         self.joplin_tags_edit.setText(self.joplin_tags)
-        base_row.addWidget(self.joplin_tags_edit, stretch=1)
-        layout.addLayout(base_row)
+        joplin_cols.addWidget(self.joplin_tags_edit, stretch=1)
+        cl.addLayout(joplin_cols)
+        layout.addWidget(card)
 
         # --- Google ---
         layout.addSpacing(8)
-        layout.addWidget(self._settings_subheading("📅 Google Calendar + Tasks"))
-        layout.addWidget(self._settings_hint(
+        card, cl = self._settings_card("📅 Google Calendar + Tasks")
+        cl.addWidget(self._settings_hint(
             "Save the OAuth client ID and secret under API first, "
             "then authorize once here. New tasks are pushed to Google Tasks "
             "automatically."))
@@ -1948,12 +1985,13 @@ class RakezMainWindow(QMainWindow):
         test_btn.clicked.connect(self._test_google_connection)
         grow.addWidget(test_btn)
         grow.addStretch()
-        layout.addLayout(grow)
+        cl.addLayout(grow)
+        layout.addWidget(card)
 
         # --- Notion ---
         layout.addSpacing(8)
-        layout.addWidget(self._settings_subheading("🗂️ Notion"))
-        layout.addWidget(self._settings_hint(
+        card, cl = self._settings_card("🗂️ Notion")
+        cl.addWidget(self._settings_hint(
             "Paste the integration token under API, share the database with "
             "your integration in Notion (⋯ → Connections), then paste its ID "
             "here. Rakez adds the properties it needs automatically."))
@@ -1963,7 +2001,7 @@ class RakezMainWindow(QMainWindow):
         self.notion_db_edit.setPlaceholderText("32-character ID from the database URL")
         self.notion_db_edit.setText(s.get("notion_database_id", ""))
         notion_row.addWidget(self.notion_db_edit, stretch=1)
-        layout.addLayout(notion_row)
+        cl.addLayout(notion_row)
 
         notion_btns = QHBoxLayout()
         notion_test = QPushButton("🔌 Test")
@@ -1977,17 +2015,18 @@ class RakezMainWindow(QMainWindow):
         notion_sync.clicked.connect(self._sync_all_integrations)
         notion_btns.addWidget(notion_sync)
         notion_btns.addStretch()
-        layout.addLayout(notion_btns)
+        cl.addLayout(notion_btns)
 
         self.notion_status_label = QLabel("")
         self.notion_status_label.setFont(QFont("Segoe UI", 8))
         self.notion_status_label.setProperty("muted", True)
-        layout.addWidget(self.notion_status_label)
+        cl.addWidget(self.notion_status_label)
+        layout.addWidget(card)
 
         # --- Telegram ---
         layout.addSpacing(8)
-        layout.addWidget(self._settings_subheading("✈️ Telegram"))
-        layout.addWidget(self._settings_hint(
+        card, cl = self._settings_card("✈️ Telegram")
+        cl.addWidget(self._settings_hint(
             "The bot token is stored under API. Any message you send to the "
             "bot becomes a task."))
         tg_row = QHBoxLayout()
@@ -1996,7 +2035,7 @@ class RakezMainWindow(QMainWindow):
         self.tg_chat_edit.setPlaceholderText("Send /start to the bot, then Detect")
         self.tg_chat_edit.setText(s.get("telegram_chat_id", ""))
         tg_row.addWidget(self.tg_chat_edit, stretch=1)
-        layout.addLayout(tg_row)
+        cl.addLayout(tg_row)
 
         tg_btns = QHBoxLayout()
         tg_test = QPushButton("🔌 Test")
@@ -2012,14 +2051,14 @@ class RakezMainWindow(QMainWindow):
         tg_btns.addWidget(tg_detect)
         tg_btns.addWidget(tg_report)
         tg_btns.addStretch()
-        layout.addLayout(tg_btns)
+        cl.addLayout(tg_btns)
 
         tg_opts = QHBoxLayout()
         self.tg_reports_check = QCheckBox("Notify me when a task is completed")
         self.tg_reports_check.setChecked(bool(s.get("telegram_reports", True)))
         tg_opts.addWidget(self.tg_reports_check)
         tg_opts.addStretch()
-        layout.addLayout(tg_opts)
+        cl.addLayout(tg_opts)
 
         tg_daily = QHBoxLayout()
         self.tg_daily_check = QCheckBox("Daily report at")
@@ -2031,12 +2070,13 @@ class RakezMainWindow(QMainWindow):
         self.tg_hour_spin.setValue(int(s.get("telegram_daily_hour", 20)))
         tg_daily.addWidget(self.tg_hour_spin)
         tg_daily.addStretch()
-        layout.addLayout(tg_daily)
+        cl.addLayout(tg_daily)
 
         self.telegram_status_label = QLabel("")
         self.telegram_status_label.setFont(QFont("Segoe UI", 8))
         self.telegram_status_label.setProperty("muted", True)
-        layout.addWidget(self.telegram_status_label)
+        cl.addWidget(self.telegram_status_label)
+        layout.addWidget(card)
         layout.addStretch(1)
         return body
 
@@ -2066,25 +2106,17 @@ class RakezMainWindow(QMainWindow):
         layout.addSpacing(8)
         layout.addWidget(QLabel("📅 Google OAuth client"))
         # label above the field, like every other credential in this section
-        google_row = QHBoxLayout()
-        client_col = QVBoxLayout()
-        client_col.setSpacing(4)
-        client_col.addWidget(QLabel("Client ID:"))
+        layout.addWidget(QLabel("Client ID:"))
         self.google_id_edit = QLineEdit()
         self.google_id_edit.setPlaceholderText(
             "1234567890-abc123.apps.googleusercontent.com")
         self.google_id_edit.setText(s.get("google_client_id", ""))
-        client_col.addWidget(self.google_id_edit)
-        google_row.addLayout(client_col, stretch=2)
-        secret_col = QVBoxLayout()
-        secret_col.setSpacing(4)
-        secret_col.addWidget(QLabel("Secret:"))
+        layout.addWidget(self.google_id_edit)
+        layout.addWidget(QLabel("Secret:"))
         self.google_secret_edit = QLineEdit()
         self.google_secret_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.google_secret_edit.setText(s.get("google_client_secret", ""))
-        secret_col.addWidget(self.google_secret_edit)
-        google_row.addLayout(secret_col, stretch=1)
-        layout.addLayout(google_row)
+        layout.addWidget(self.google_secret_edit)
 
         layout.addSpacing(8)
         layout.addWidget(QLabel("✈️ Telegram bot token"))
@@ -2104,10 +2136,8 @@ class RakezMainWindow(QMainWindow):
 
         # --- local HTTP server ---
         layout.addSpacing(14)
-        layout.addWidget(self._settings_rule())
-        layout.addSpacing(6)
-        layout.addWidget(self._settings_heading("Local HTTP API"))
-        layout.addWidget(self._settings_hint(
+        card, cl = self._settings_card("Local HTTP API")
+        cl.addWidget(self._settings_hint(
             "A small server on this computer lets other apps read and add "
             "your tasks. It listens on 127.0.0.1 only, so nothing is exposed "
             "to the network."))
@@ -2118,13 +2148,14 @@ class RakezMainWindow(QMainWindow):
         self.api_port_spin.setRange(1024, 65535)
         self.api_port_spin.setValue(int(s.get("api_port", 8765)))
         port_row.addWidget(self.api_port_spin)
-        port_row.addWidget(QLabel("API token (optional)"))
+        port_row.addStretch()
+        cl.addLayout(port_row)
+        cl.addWidget(QLabel("API token (optional)"))
         self.api_token_edit = QLineEdit()
         self.api_token_edit.setPlaceholderText("Leave empty for open local access")
         self.api_token_edit.setText(s.get("api_token", ""))
-        port_row.addWidget(self.api_token_edit, stretch=1)
-        layout.addLayout(port_row)
-        layout.addWidget(self._settings_hint(
+        cl.addWidget(self.api_token_edit)
+        cl.addWidget(self._settings_hint(
             "If a token is set, clients must send: "
             "Authorization: Bearer <token>"))
 
@@ -2142,15 +2173,16 @@ class RakezMainWindow(QMainWindow):
         api_copy.clicked.connect(self._copy_api_url)
         api_btns.addWidget(api_copy)
         api_btns.addStretch()
-        layout.addLayout(api_btns)
+        cl.addLayout(api_btns)
 
         self.api_status_label = QLabel("")
         self.api_status_label.setWordWrap(True)
         self.api_status_label.setFont(QFont("Segoe UI", 9))
-        layout.addWidget(self.api_status_label)
-        layout.addWidget(self._settings_hint(
+        cl.addWidget(self.api_status_label)
+        cl.addWidget(self._settings_hint(
             "Endpoints: GET /health · GET|POST /tasks · PUT|DELETE /tasks/<id> · "
             "GET|POST /projects · GET|POST /sessions · GET /stats"))
+        layout.addWidget(card)
         layout.addStretch(1)
         self._refresh_api_status()
         return body

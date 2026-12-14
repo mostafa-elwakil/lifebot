@@ -250,7 +250,7 @@ AR = {
     "🎨 Theme:": "🎨 المظهر:",
     "Applies to the dashboard and the floating widget.":
         "يُطبَّق على اللوحة والودجت العائم.",
-    "🔳 Floating widget size:": "🔳 حجم الودجت العائم:",
+    "📐 Floating widget size:": "📐 حجم الودجت العائم:",
     "Width:": "العرض:",
     "Height:": "الارتفاع:",
     "Apply size": "تطبيق الحجم",
