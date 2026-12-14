@@ -1229,7 +1229,7 @@ class RakezMainWindow(QMainWindow):
             scroll, card_bg = "#b6bdcd", "#f7f8fc"
         else:
             bg, panel, border = "#1a1b26", "#1f2335", "#292e42"
-            text, muted, accent, accent2 = "#c0caf5", "#8b93b8", "#7aa2f7", "#bb9af7"
+            text, muted, accent, accent2 = "#c0caf5", "#98a1c4", "#7aa2f7", "#bb9af7"
             btn_bg, hover_text, input_bg = "#24283b", "#1a1b26", "#24283b"
             scroll, card_bg = "#565f89", "#1a1b26"
         self._muted = muted
@@ -1256,14 +1256,28 @@ class RakezMainWindow(QMainWindow):
                 border: 1px solid {border}; selection-background-color: {accent};
                 selection-color: {hover_text};
             }}
-            QCheckBox {{ color: {text}; }}
+            QCheckBox {{ color: {text}; background-color: transparent; }}
+            QCheckBox:disabled {{ color: {muted}; }}
+            QCheckBox::indicator {{
+                width: 15px; height: 15px; border: 1px solid {scroll};
+                border-radius: 3px; background-color: transparent;
+            }}
+            QCheckBox::indicator:hover {{ border-color: {accent}; }}
+            QCheckBox::indicator:checked {{
+                background-color: {accent}; border-color: {accent};
+            }}
+            QCheckBox::indicator:disabled {{
+                border-color: {border}; background-color: transparent;
+            }}
             QLabel {{ background-color: transparent; }}
             QScrollArea {{ background-color: {panel}; }}
             QScrollBar:vertical {{
-                background: transparent; width: 12px; margin: 2px 2px 2px 0;
+                background: {panel}; width: 14px; margin: 0;
+                border-left: 1px solid {border};
             }}
             QScrollBar::handle:vertical {{
-                background-color: {scroll}; border-radius: 4px; min-height: 30px;
+                background-color: {scroll}; border-radius: 4px;
+                min-height: 40px; margin: 3px;
             }}
             QScrollBar::handle:vertical:hover {{ background-color: {accent}; }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
@@ -1398,11 +1412,11 @@ class RakezMainWindow(QMainWindow):
 
         # status bar: coach mode + joplin
         status_row = QHBoxLayout()
-        coach_mode = t("🟢 Gemini AI") if self.coach.online else t("🟡 Offline coach (set GEMINI_API_KEY)")
+        coach_mode = t("🟢 Gemini AI") if self.coach.online else t("🟡 Offline coach")
         self.status_label = QLabel(f"{coach_mode}  •  Joplin: {t(self.joplin.status())}")
         self.status_label.setFont(QFont("Segoe UI", 8))
         self.status_label.setStyleSheet(
-            f"color: {getattr(self, '_muted', '#8b93b8')};")
+            f"color: {getattr(self, '_muted', '#98a1c4')};")
         status_row.addWidget(self.status_label)
         status_row.addStretch()
         layout.addLayout(status_row)
@@ -1682,7 +1696,9 @@ class RakezMainWindow(QMainWindow):
         holder = QWidget()
         holder.setObjectName("settingsSection")
         row = QHBoxLayout(holder)
-        row.setContentsMargins(0, 0, 0, 0)
+        # a little breathing room at the bottom so the last card is not
+        # clipped by the viewport edge while scrolling
+        row.setContentsMargins(0, 0, 0, 24)
         row.setSpacing(0)
         row.addStretch(1)
         row.addWidget(content, 10, Qt.AlignmentFlag.AlignTop)
@@ -1724,16 +1740,17 @@ class RakezMainWindow(QMainWindow):
         label.setAlignment(self._text_align())
         return label
 
-    def _settings_card(self, title: str):
-        """A bordered group so each integration reads as one bounded block."""
+    def _settings_card(self, title: str = ""):
+        """A bordered group so each block of controls reads as one unit."""
         card = QFrame()
         card.setObjectName("settingsCard")
         inner = QVBoxLayout(card)
         inner.setContentsMargins(14, 10, 14, 12)
         inner.setSpacing(6)
-        heading = self._settings_subheading(title)
-        heading.setContentsMargins(0, 0, 0, 0)
-        inner.addWidget(heading)
+        if title:
+            heading = self._settings_subheading(title)
+            heading.setContentsMargins(0, 0, 0, 0)
+            inner.addWidget(heading)
         return card, inner
 
     def _settings_rule(self) -> QFrame:
@@ -1770,7 +1787,8 @@ class RakezMainWindow(QMainWindow):
             "Language and notification sound for the whole app."))
 
         layout.addSpacing(6)
-        layout.addWidget(QLabel("🌐 Language:"))
+        card, cl = self._settings_card()
+        cl.addWidget(QLabel("🌐 Language:"))
         lang_row = QHBoxLayout()
         self.lang_combo = QComboBox()
         for label, code in LANGUAGES.items():
@@ -1781,12 +1799,12 @@ class RakezMainWindow(QMainWindow):
         self.lang_combo.currentIndexChanged.connect(self._change_language)
         lang_row.addWidget(self.lang_combo)
         lang_row.addStretch()
-        layout.addLayout(lang_row)
-        layout.addWidget(self._settings_hint(
+        cl.addLayout(lang_row)
+        cl.addWidget(self._settings_hint(
             "The interface and the floating widget switch instantly."))
 
-        layout.addSpacing(10)
-        layout.addWidget(QLabel("🔔 Notification sound:"))
+        cl.addSpacing(6)
+        cl.addWidget(QLabel("🔔 Notification sound:"))
         sound_row = QHBoxLayout()
         self.sound_combo = QComboBox()
         for name in SOUND_NAMES:
@@ -1801,7 +1819,8 @@ class RakezMainWindow(QMainWindow):
         sound_test.clicked.connect(self._test_sound)
         sound_row.addWidget(sound_test)
         sound_row.addStretch()
-        layout.addLayout(sound_row)
+        cl.addLayout(sound_row)
+        layout.addWidget(card)
         layout.addStretch(1)
         return body
 
@@ -1813,7 +1832,8 @@ class RakezMainWindow(QMainWindow):
             "Dashboard theme and the highlight color used across Rakez."))
 
         layout.addSpacing(6)
-        layout.addWidget(QLabel("🎨 Theme:"))
+        card, cl = self._settings_card()
+        cl.addWidget(QLabel("🎨 Theme:"))
         theme_row = QHBoxLayout()
         self.theme_combo = QComboBox()
         for label, key in THEMES.items():
@@ -1826,12 +1846,12 @@ class RakezMainWindow(QMainWindow):
         self.theme_combo.currentIndexChanged.connect(self._apply_theme_choice)
         theme_row.addWidget(self.theme_combo)
         theme_row.addStretch()
-        layout.addLayout(theme_row)
-        layout.addWidget(self._settings_hint(
+        cl.addLayout(theme_row)
+        cl.addWidget(self._settings_hint(
             "Applies to the dashboard and the floating widget."))
 
-        layout.addSpacing(10)
-        layout.addWidget(QLabel("🎨 Accent color:"))
+        cl.addSpacing(6)
+        cl.addWidget(QLabel("🎨 Accent color:"))
         accent_row = QHBoxLayout()
         self.accent_combo = QComboBox()
         for name in ACCENTS:
@@ -1845,7 +1865,8 @@ class RakezMainWindow(QMainWindow):
         self.accent_combo.currentIndexChanged.connect(self._apply_accent)
         accent_row.addWidget(self.accent_combo)
         accent_row.addStretch()
-        layout.addLayout(accent_row)
+        cl.addLayout(accent_row)
+        layout.addWidget(card)
         layout.addStretch(1)
         return body
 
@@ -1858,7 +1879,8 @@ class RakezMainWindow(QMainWindow):
             "Changes preview immediately."))
 
         layout.addSpacing(6)
-        layout.addWidget(QLabel("📐 Floating widget size:"))
+        card, cl = self._settings_card()
+        cl.addWidget(QLabel("📐 Floating widget size:"))
         size_row = QHBoxLayout()
         size_row.addWidget(QLabel("Width:"))
         self.set_w_spin = QSpinBox()
@@ -1874,10 +1896,10 @@ class RakezMainWindow(QMainWindow):
         size_apply.clicked.connect(self._apply_widget_size)
         size_row.addWidget(size_apply)
         size_row.addStretch()
-        layout.addLayout(size_row)
+        cl.addLayout(size_row)
 
-        layout.addSpacing(10)
-        layout.addWidget(QLabel("🖌️ Widget design & background:"))
+        cl.addSpacing(6)
+        cl.addWidget(QLabel("🖌️ Widget design & background:"))
         design_row = QHBoxLayout()
         design_row.addWidget(QLabel("Design:"))
         self.design_combo = QComboBox()
@@ -1904,10 +1926,10 @@ class RakezMainWindow(QMainWindow):
         self.bg_combo.currentIndexChanged.connect(self._apply_background)
         design_row.addWidget(self.bg_combo)
         design_row.addStretch()
-        layout.addLayout(design_row)
+        cl.addLayout(design_row)
 
-        layout.addSpacing(10)
-        layout.addWidget(QLabel("🔆 Widget transparency:"))
+        cl.addSpacing(6)
+        cl.addWidget(QLabel("🔆 Widget transparency:"))
         op_row = QHBoxLayout()
         op_row.addWidget(QLabel("Opacity:"))
         self.opacity_spin = QSpinBox()
@@ -1917,7 +1939,8 @@ class RakezMainWindow(QMainWindow):
         self.opacity_spin.valueChanged.connect(self._apply_opacity)
         op_row.addWidget(self.opacity_spin)
         op_row.addStretch()
-        layout.addLayout(op_row)
+        cl.addLayout(op_row)
+        layout.addWidget(card)
         layout.addStretch(1)
         return body
 
@@ -1930,7 +1953,7 @@ class RakezMainWindow(QMainWindow):
             "Tokens and client credentials live under API."))
 
         keys_row = QHBoxLayout()
-        keys_btn = QPushButton("🔑 Edit API keys")
+        keys_btn = QPushButton("🔑 Open API key settings")
         keys_btn.setToolTip("Jump to the API section to paste tokens and keys")
         keys_btn.clicked.connect(lambda: self._jump_to_settings("api"))
         keys_row.addWidget(keys_btn)
@@ -2282,8 +2305,10 @@ class RakezMainWindow(QMainWindow):
             self.cloud_account_label.setText(
                 t("○ Local mode - not signed in"))
             self.cloud_account_label.setStyleSheet(
-                f"color: {getattr(self, '_muted', '#8b93b8')};")
+                f"color: {getattr(self, '_muted', '#98a1c4')};")
         if hasattr(self, "cloud_signout_btn"):
+            # a sign-out action makes no sense before signing in
+            self.cloud_signout_btn.setVisible(signed)
             self.cloud_signout_btn.setEnabled(signed)
         if hasattr(self, "cloud_sync_btn"):
             self.cloud_sync_btn.setEnabled(signed and bool(self.cloud_url_edit.text().strip()))
@@ -2498,6 +2523,12 @@ class RakezMainWindow(QMainWindow):
             "Rakez checks GitHub releases and can install a new version for you."))
 
         layout.addSpacing(8)
+        card, cl = self._settings_card()
+        self.update_label = QLabel(tf("Current version: {v}", v=updater.APP_VERSION))
+        self.update_label.setFont(QFont("Segoe UI", 9))
+        self.update_label.setProperty("muted", True)
+        cl.addWidget(self.update_label)
+
         upd_row = QHBoxLayout()
         self.update_btn = QPushButton("🔄 Check for updates")
         self.update_btn.setToolTip("Compare this version against the latest GitHub release")
@@ -2511,12 +2542,8 @@ class RakezMainWindow(QMainWindow):
         self.update_install_btn.clicked.connect(self._download_and_install_update)
         upd_row.addWidget(self.update_install_btn)
         upd_row.addStretch()
-        layout.addLayout(upd_row)
-
-        self.update_label = QLabel(tf("Current version: {v}", v=updater.APP_VERSION))
-        self.update_label.setFont(QFont("Segoe UI", 8))
-        self.update_label.setProperty("muted", True)
-        layout.addWidget(self.update_label)
+        cl.addLayout(upd_row)
+        layout.addWidget(card)
         layout.addStretch(1)
         return body
 
@@ -2957,7 +2984,7 @@ class RakezMainWindow(QMainWindow):
         else:
             self.update_label.setText(tf("✓ Up to date — {cur} is the latest release", cur=cur))
             self.update_label.setStyleSheet(
-                f"color: {getattr(self, '_muted', '#8b93b8')};")
+                f"color: {getattr(self, '_muted', '#98a1c4')};")
             self.update_install_btn.setVisible(False)
             if not getattr(self, "_update_silent", False):
                 QMessageBox.information(self, t("Updates"),
@@ -3109,7 +3136,7 @@ class RakezMainWindow(QMainWindow):
         self.opacity_spin.blockSignals(True)
         self.opacity_spin.setValue(int(s["opacity"]))
         self.opacity_spin.blockSignals(False)
-        mode = t("🟢 Gemini AI") if self.coach.online else t("🟡 Offline coach (set GEMINI_API_KEY)")
+        mode = t("🟢 Gemini AI") if self.coach.online else t("🟡 Offline coach")
         self.status_label.setText(f"{mode}  •  Joplin: {t(self.joplin.status())}")
         os.environ["API_TOKEN"] = s.get("api_token", "")
         self._refresh_api_status()

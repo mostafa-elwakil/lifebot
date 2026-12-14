@@ -310,6 +310,7 @@ AR = {
     "Connect Rakez to the services you already use. Tokens and client credentials live under API.":
         "اربط ركّز بالخدمات التي تستخدمها. التوكنات وبيانات العميل في قسم API.",
     "🔑 Edit API keys": "🔑 تعديل مفاتيح API",
+    "🔑 Open API key settings": "🔑 فتح إعدادات مفاتيح API",
     "Jump to the API section to paste tokens and keys":
         "الانتقال إلى قسم API للصق التوكنات والمفاتيح",
     "🗒️ Joplin": "🗒️ Joplin",

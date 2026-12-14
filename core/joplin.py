@@ -469,6 +469,6 @@ class JoplinClient:
         if not requests:
             return "requests not installed"
         if not self.token or self.token == "YOUR_JOPLIN_TOKEN":
-            return "not configured (set JOPLIN_TOKEN)"
+            return "not configured"
         ping = self._get("/ping", timeout=self.TIMEOUT_PING)
         return "connected" if ping else "unreachable (is Joplin clipper running on :41184?)"

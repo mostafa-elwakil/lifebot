@@ -86,9 +86,12 @@ def test_settings_sidebar_sections_and_api(tmp_path, monkeypatch):
         # --- cloud sync is opt-in: no account, no sync ---
         assert win._cloud_account() == {}
         assert win.cloud_signout_btn.isEnabled() is False
+        assert win.cloud_signout_btn.isHidden() is True
         assert win.cloud_sync_btn.isEnabled() is False
         assert win.cloud_enabled_check.isEnabled() is False
         assert win.cloud_enabled_check.isChecked() is False
+        # status text stays user-facing instead of naming env variables
+        assert "GEMINI_API_KEY" not in win.status_label.text()
 
         # --- the API section really serves the app data ---
         port = _free_port()
@@ -156,6 +159,8 @@ def test_arabic_settings_translate_headings_and_option_names(tmp_path, monkeypat
         # the status bar must not keep English states in the Arabic UI
         assert "مدرب" in win.status_label.text()
         assert "Offline coach" not in win.status_label.text()
+        assert "GEMINI_API_KEY" not in win.status_label.text()
+        assert "JOPLIN_TOKEN" not in win.status_label.text()
     finally:
         i18n.set_language("en")
         win.close()
