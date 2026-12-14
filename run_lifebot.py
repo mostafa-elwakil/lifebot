@@ -1226,10 +1226,14 @@ class RakezMainWindow(QMainWindow):
             bg, panel, border = "#f5f6fa", "#ffffff", "#d7dbe7"
             text, muted, accent, accent2 = "#1f2430", "#6b7280", "#3b6fd4", "#7c3aed"
             btn_bg, hover_text, input_bg = "#eef1f8", "#ffffff", "#ffffff"
+            scroll = "#b6bdcd"
         else:
             bg, panel, border = "#1a1b26", "#1f2335", "#292e42"
-            text, muted, accent, accent2 = "#c0caf5", "#565f89", "#7aa2f7", "#bb9af7"
+            text, muted, accent, accent2 = "#c0caf5", "#8b93b8", "#7aa2f7", "#bb9af7"
             btn_bg, hover_text, input_bg = "#24283b", "#1a1b26", "#24283b"
+            scroll = "#565f89"
+        self._muted = muted
+        self._scrollbar = scroll
         sidebar_border = "border-left" if is_arabic() else "border-right"
         nav_align = "right" if is_arabic() else "left"
         self.setStyleSheet(f"""
@@ -1254,7 +1258,20 @@ class RakezMainWindow(QMainWindow):
             }}
             QCheckBox {{ color: {text}; }}
             QLabel {{ background-color: transparent; }}
-            QScrollArea, QScrollBar:vertical {{ background-color: {panel}; }}
+            QScrollArea {{ background-color: {panel}; }}
+            QScrollBar:vertical {{
+                background: transparent; width: 12px; margin: 2px 2px 2px 0;
+            }}
+            QScrollBar::handle:vertical {{
+                background-color: {scroll}; border-radius: 4px; min-height: 30px;
+            }}
+            QScrollBar::handle:vertical:hover {{ background-color: {accent}; }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+                height: 0; background: none; border: none;
+            }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+                background: none;
+            }}
             QStackedWidget#settingsStack, QWidget#settingsSection {{
                 background-color: {panel};
             }}
@@ -1297,8 +1314,10 @@ class RakezMainWindow(QMainWindow):
         if hasattr(self, "api_status_label"):
             self._refresh_api_status()
 
-    def _apply_theme_choice(self, name: str):
+    def _apply_theme_choice(self, *_, name: str | None = None):
         """Settings dropdown → switch the whole app palette instantly."""
+        if name is None:
+            name = self.theme_combo.currentData()
         key = THEMES.get(name, "dark")
         if key == getattr(self, "theme", "dark"):
             return
@@ -1315,7 +1334,9 @@ class RakezMainWindow(QMainWindow):
             if hasattr(self, "bg_combo"):
                 for label, hx in BACKGROUNDS.items():
                     if hx == bg:
-                        self.bg_combo.setCurrentText(label)
+                        index = self.bg_combo.findData(label)
+                        if index >= 0:
+                            self.bg_combo.setCurrentIndex(index)
                         break
         save_settings(DATA_DIR, self.app_settings)
 
@@ -1368,10 +1389,11 @@ class RakezMainWindow(QMainWindow):
 
         # status bar: coach mode + joplin
         status_row = QHBoxLayout()
-        coach_mode = "🟢 Gemini AI" if self.coach.online else "🟡 Offline coach (set GEMINI_API_KEY)"
-        self.status_label = QLabel(f"{coach_mode}  •  Joplin: {self.joplin.status()}")
+        coach_mode = t("🟢 Gemini AI") if self.coach.online else t("🟡 Offline coach (set GEMINI_API_KEY)")
+        self.status_label = QLabel(f"{coach_mode}  •  Joplin: {t(self.joplin.status())}")
         self.status_label.setFont(QFont("Segoe UI", 8))
-        self.status_label.setStyleSheet("color: #565f89;")
+        self.status_label.setStyleSheet(
+            f"color: {getattr(self, '_muted', '#8b93b8')};")
         status_row.addWidget(self.status_label)
         status_row.addStretch()
         layout.addLayout(status_row)
@@ -1659,12 +1681,16 @@ class RakezMainWindow(QMainWindow):
     def _settings_heading(self, text: str) -> QLabel:
         label = QLabel(text)
         label.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
+        label.setAlignment(Qt.AlignmentFlag.AlignRight if is_arabic()
+                           else Qt.AlignmentFlag.AlignLeft)
         return label
 
     def _settings_subheading(self, text: str) -> QLabel:
         label = QLabel(text)
         label.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
         label.setContentsMargins(0, 6, 0, 0)
+        label.setAlignment(Qt.AlignmentFlag.AlignRight if is_arabic()
+                           else Qt.AlignmentFlag.AlignLeft)
         return label
 
     def _settings_hint(self, text: str) -> QLabel:
@@ -1672,6 +1698,8 @@ class RakezMainWindow(QMainWindow):
         label.setFont(QFont("Segoe UI", 8))
         label.setWordWrap(True)
         label.setProperty("muted", True)
+        label.setAlignment(Qt.AlignmentFlag.AlignRight if is_arabic()
+                           else Qt.AlignmentFlag.AlignLeft)
         return label
 
     def _settings_rule(self) -> QFrame:
@@ -1727,11 +1755,12 @@ class RakezMainWindow(QMainWindow):
         layout.addWidget(QLabel("🔔 Notification sound:"))
         sound_row = QHBoxLayout()
         self.sound_combo = QComboBox()
-        self.sound_combo.addItems(SOUND_NAMES)
+        for name in SOUND_NAMES:
+            self.sound_combo.addItem(t(name), name)
         cur_sound = s.get("sound", "Default beep")
-        if cur_sound in SOUND_NAMES:
-            self.sound_combo.setCurrentText(cur_sound)
-        self.sound_combo.currentTextChanged.connect(self._apply_sound)
+        self.sound_combo.setCurrentIndex(
+            max(0, self.sound_combo.findData(cur_sound)))
+        self.sound_combo.currentIndexChanged.connect(self._apply_sound)
         sound_row.addWidget(self.sound_combo)
         sound_test = QPushButton("🔊 Test")
         sound_test.setToolTip("Preview the selected sound")
@@ -1753,29 +1782,33 @@ class RakezMainWindow(QMainWindow):
         layout.addWidget(QLabel("🎨 Theme:"))
         theme_row = QHBoxLayout()
         self.theme_combo = QComboBox()
-        self.theme_combo.addItems(list(THEMES.keys()))
+        for label, key in THEMES.items():
+            self.theme_combo.addItem(t(label), label)
         for label, key in THEMES.items():
             if key == s.get("theme", "dark"):
-                self.theme_combo.setCurrentText(label)
+                self.theme_combo.setCurrentIndex(
+                    max(0, self.theme_combo.findData(label)))
                 break
-        self.theme_combo.currentTextChanged.connect(self._apply_theme_choice)
+        self.theme_combo.currentIndexChanged.connect(self._apply_theme_choice)
         theme_row.addWidget(self.theme_combo)
         theme_row.addStretch()
         layout.addLayout(theme_row)
         layout.addWidget(self._settings_hint(
-            "Light mode applies to the dashboard and the floating widget."))
+            "Applies to the dashboard and the floating widget."))
 
         layout.addSpacing(10)
         layout.addWidget(QLabel("🎨 Accent color:"))
         accent_row = QHBoxLayout()
         self.accent_combo = QComboBox()
-        self.accent_combo.addItems(list(ACCENTS.keys()))
+        for name in ACCENTS:
+            self.accent_combo.addItem(t(name), name)
         cur_hex = s.get("accent", "#7aa2f7")
         for name, hx in ACCENTS.items():
             if hx == cur_hex:
-                self.accent_combo.setCurrentText(name)
+                self.accent_combo.setCurrentIndex(
+                    max(0, self.accent_combo.findData(name)))
                 break
-        self.accent_combo.currentTextChanged.connect(self._apply_accent)
+        self.accent_combo.currentIndexChanged.connect(self._apply_accent)
         accent_row.addWidget(self.accent_combo)
         accent_row.addStretch()
         layout.addLayout(accent_row)
@@ -1814,23 +1847,27 @@ class RakezMainWindow(QMainWindow):
         design_row = QHBoxLayout()
         design_row.addWidget(QLabel("Design:"))
         self.design_combo = QComboBox()
-        self.design_combo.addItems(list(DESIGNS.keys()))
+        for name in DESIGNS:
+            self.design_combo.addItem(t(name), name)
         cur_design = s.get("design", "pill")
         for name, key in DESIGNS.items():
             if key == cur_design:
-                self.design_combo.setCurrentText(name)
+                self.design_combo.setCurrentIndex(
+                    max(0, self.design_combo.findData(name)))
                 break
-        self.design_combo.currentTextChanged.connect(self._apply_design)
+        self.design_combo.currentIndexChanged.connect(self._apply_design)
         design_row.addWidget(self.design_combo)
         design_row.addWidget(QLabel("Background:"))
         self.bg_combo = QComboBox()
-        self.bg_combo.addItems(list(BACKGROUNDS.keys()))
+        for name in BACKGROUNDS:
+            self.bg_combo.addItem(t(name), name)
         cur_bg = s.get("background", "#1a1b26")
         for name, hx in BACKGROUNDS.items():
             if hx == cur_bg:
-                self.bg_combo.setCurrentText(name)
+                self.bg_combo.setCurrentIndex(
+                    max(0, self.bg_combo.findData(name)))
                 break
-        self.bg_combo.currentTextChanged.connect(self._apply_background)
+        self.bg_combo.currentIndexChanged.connect(self._apply_background)
         design_row.addWidget(self.bg_combo)
         design_row.addStretch()
         layout.addLayout(design_row)
@@ -2028,17 +2065,25 @@ class RakezMainWindow(QMainWindow):
 
         layout.addSpacing(8)
         layout.addWidget(QLabel("📅 Google OAuth client"))
+        # label above the field, like every other credential in this section
         google_row = QHBoxLayout()
-        google_row.addWidget(QLabel("Client ID:"))
+        client_col = QVBoxLayout()
+        client_col.setSpacing(4)
+        client_col.addWidget(QLabel("Client ID:"))
         self.google_id_edit = QLineEdit()
-        self.google_id_edit.setPlaceholderText("...apps.googleusercontent.com")
+        self.google_id_edit.setPlaceholderText(
+            "1234567890-abc123.apps.googleusercontent.com")
         self.google_id_edit.setText(s.get("google_client_id", ""))
-        google_row.addWidget(self.google_id_edit, stretch=2)
-        google_row.addWidget(QLabel("Secret:"))
+        client_col.addWidget(self.google_id_edit)
+        google_row.addLayout(client_col, stretch=2)
+        secret_col = QVBoxLayout()
+        secret_col.setSpacing(4)
+        secret_col.addWidget(QLabel("Secret:"))
         self.google_secret_edit = QLineEdit()
         self.google_secret_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.google_secret_edit.setText(s.get("google_client_secret", ""))
-        google_row.addWidget(self.google_secret_edit, stretch=1)
+        secret_col.addWidget(self.google_secret_edit)
+        google_row.addLayout(secret_col, stretch=1)
         layout.addLayout(google_row)
 
         layout.addSpacing(8)
@@ -2204,7 +2249,8 @@ class RakezMainWindow(QMainWindow):
         else:
             self.cloud_account_label.setText(
                 t("○ Local mode - not signed in"))
-            self.cloud_account_label.setStyleSheet("color: #565f89;")
+            self.cloud_account_label.setStyleSheet(
+                f"color: {getattr(self, '_muted', '#8b93b8')};")
         if hasattr(self, "cloud_signout_btn"):
             self.cloud_signout_btn.setEnabled(signed)
         if hasattr(self, "cloud_sync_btn"):
@@ -2587,24 +2633,32 @@ class RakezMainWindow(QMainWindow):
         self.app_settings["widget_h"] = h
         save_settings(DATA_DIR, self.app_settings)
 
-    def _apply_accent(self, name: str):
+    def _apply_accent(self, *_, name: str | None = None):
+        if name is None:
+            name = self.accent_combo.currentData()
         hx = ACCENTS.get(name, "#7aa2f7")
         self.floating_widget.set_accent(hx)
         self.app_settings["accent"] = hx
         save_settings(DATA_DIR, self.app_settings)
 
-    def _apply_sound(self, name: str):
-        self.floating_widget.set_sound(name)
+    def _apply_sound(self, *_, name: str | None = None):
+        if name is None:
+            name = self.sound_combo.currentData()
+        self.floating_widget.set_sound(name or "Default beep")
         self.app_settings["sound"] = self.floating_widget.sound
         save_settings(DATA_DIR, self.app_settings)
 
-    def _apply_design(self, name: str):
+    def _apply_design(self, *_, name: str | None = None):
+        if name is None:
+            name = self.design_combo.currentData()
         key = DESIGNS.get(name, "pill")
         self.floating_widget.set_design(key)
         self.app_settings["design"] = key
         save_settings(DATA_DIR, self.app_settings)
 
-    def _apply_background(self, name: str):
+    def _apply_background(self, *_, name: str | None = None):
+        if name is None:
+            name = self.bg_combo.currentData()
         hx = BACKGROUNDS.get(name, "#1a1b26")
         self.floating_widget.set_background(hx)
         self.app_settings["background"] = hx
@@ -2616,7 +2670,8 @@ class RakezMainWindow(QMainWindow):
         save_settings(DATA_DIR, self.app_settings)
 
     def _test_sound(self):
-        play_done_sound(QApplication.instance(), self.sound_combo.currentText())
+        play_done_sound(QApplication.instance(),
+                        self.sound_combo.currentData() or "Default beep")
 
     # ---- Telegram ----
     def _telegram_settings_from_ui(self) -> dict:
@@ -2869,7 +2924,8 @@ class RakezMainWindow(QMainWindow):
                                 latest=latest))
         else:
             self.update_label.setText(tf("✓ Up to date — {cur} is the latest release", cur=cur))
-            self.update_label.setStyleSheet("color: #565f89;")
+            self.update_label.setStyleSheet(
+                f"color: {getattr(self, '_muted', '#8b93b8')};")
             self.update_install_btn.setVisible(False)
             if not getattr(self, "_update_silent", False):
                 QMessageBox.information(self, t("Updates"),
@@ -2961,18 +3017,18 @@ class RakezMainWindow(QMainWindow):
     def _save_settings(self):
         s = self.app_settings
         old_api_port = s.get("api_port", 8765)
-        s["theme"] = THEMES.get(getattr(self, "theme_combo").currentText(), self.theme)
+        s["theme"] = THEMES.get(getattr(self, "theme_combo").currentData(), self.theme)
         s["widget_w"] = self.set_w_spin.value()
         s["widget_h"] = self.set_h_spin.value()
-        s["accent"] = ACCENTS.get(self.accent_combo.currentText(), "#7aa2f7")
-        s["background"] = BACKGROUNDS.get(self.bg_combo.currentText(), "#1a1b26")
+        s["accent"] = ACCENTS.get(self.accent_combo.currentData(), "#7aa2f7")
+        s["background"] = BACKGROUNDS.get(self.bg_combo.currentData(), "#1a1b26")
         s["gemini_key"] = self.gemini_edit.text().strip()
         s["joplin_token"] = self.joplin_token_edit.text().strip()
         s["joplin_base"] = self.joplin_base_edit.text().strip() or "http://127.0.0.1:41184"
         s["joplin_folder"] = self.joplin_folder_edit.text().strip() or JOPLIN_DEFAULT_FOLDER
         s["joplin_tags"] = self.joplin_tags_edit.text().strip() or "task,lifebot"
-        s["sound"] = self.sound_combo.currentText()
-        s["design"] = DESIGNS.get(self.design_combo.currentText(), "pill")
+        s["sound"] = self.sound_combo.currentData() or "Default beep"
+        s["design"] = DESIGNS.get(self.design_combo.currentData(), "pill")
         s["opacity"] = self.opacity_spin.value()
         s["google_client_id"] = self.google_id_edit.text().strip()
         s["google_client_secret"] = self.google_secret_edit.text().strip()
@@ -3021,8 +3077,8 @@ class RakezMainWindow(QMainWindow):
         self.opacity_spin.blockSignals(True)
         self.opacity_spin.setValue(int(s["opacity"]))
         self.opacity_spin.blockSignals(False)
-        mode = t("🟢 Gemini AI") if self.coach.online else t("🟡 Offline coach")
-        self.status_label.setText(f"{mode}  •  Joplin: {self.joplin.status()}")
+        mode = t("🟢 Gemini AI") if self.coach.online else t("🟡 Offline coach (set GEMINI_API_KEY)")
+        self.status_label.setText(f"{mode}  •  Joplin: {t(self.joplin.status())}")
         os.environ["API_TOKEN"] = s.get("api_token", "")
         self._refresh_api_status()
         if self._api_server is not None and s.get("api_port") != old_api_port:

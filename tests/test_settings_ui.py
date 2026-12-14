@@ -8,7 +8,7 @@ import urllib.request
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication, QLineEdit  # noqa: E402
+from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit  # noqa: E402
 
 import run_lifebot as rl  # noqa: E402
 from core import i18n  # noqa: E402
@@ -129,6 +129,35 @@ def test_settings_sidebar_sections_and_api(tmp_path, monkeypatch):
     finally:
         i18n.set_language("en")
         win._stop_api_server()
+        win.close()
+        store.close()
+
+
+def test_arabic_settings_translate_headings_and_option_names(tmp_path, monkeypatch):
+    """Every visible heading/label and option name must switch to Arabic.
+
+    Combo boxes keep the English name in ``currentData()`` so saved settings
+    stay stable across languages.
+    """
+    _app_instance()
+    monkeypatch.setattr(rl, "DATA_DIR", tmp_path)
+    store = SqliteStorage(data_dir=tmp_path)
+    win = rl.RakezMainWindow(store)
+    try:
+        win.lang_combo.setCurrentIndex(win.lang_combo.findData("ar"))
+        assert i18n.is_arabic()
+        texts = {label.text() for label in win.findChildren(QLabel)}
+        for heading in ("عام", "المظهر", "الودجت العائم", "التكاملات"):
+            assert heading in texts, heading
+        assert win.sound_combo.currentText() == "صفير افتراضي"
+        assert win.sound_combo.currentData() == "Default beep"
+        assert win.theme_combo.currentData() == "Dark (Tokyo Night)"
+        assert win.theme_combo.currentText() == "داكن (طوكيو نايت)"
+        # the status bar must not keep English states in the Arabic UI
+        assert "مدرب" in win.status_label.text()
+        assert "Offline coach" not in win.status_label.text()
+    finally:
+        i18n.set_language("en")
         win.close()
         store.close()
 
