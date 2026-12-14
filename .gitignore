@@ -30,6 +30,9 @@ data/google_token.json
 *.cer
 signing/
 
+# Design hillclimb artifacts (evidence, council results, capture harness)
+.hillclimb/
+
 # OS / IDE
 .DS_Store
 Thumbs.db

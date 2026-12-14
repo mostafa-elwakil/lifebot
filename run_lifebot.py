@@ -1253,6 +1253,7 @@ class RakezMainWindow(QMainWindow):
                 selection-color: {hover_text};
             }}
             QCheckBox {{ color: {text}; }}
+            QLabel {{ background-color: transparent; }}
             QScrollArea, QScrollBar:vertical {{ background-color: {panel}; }}
             QStackedWidget#settingsStack, QWidget#settingsSection {{
                 background-color: {panel};
@@ -1282,7 +1283,7 @@ class RakezMainWindow(QMainWindow):
                 background-color: {accent2}; color: {hover_text};
             }}
             QLabel[muted="true"] {{ color: {muted}; }}
-            QFrame[muted="true"] {{
+            QFrame#settingsRule {{
                 background-color: {border}; border: none; max-height: 1px;
             }}
         """)
@@ -1675,9 +1676,9 @@ class RakezMainWindow(QMainWindow):
 
     def _settings_rule(self) -> QFrame:
         line = QFrame()
+        line.setObjectName("settingsRule")
         line.setFrameShape(QFrame.Shape.HLine)
         line.setFrameShadow(QFrame.Shadow.Plain)
-        line.setProperty("muted", True)
         return line
 
     def _show_settings_section(self, index: int):

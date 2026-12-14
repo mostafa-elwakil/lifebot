@@ -223,6 +223,31 @@ def test_excepthook_logs_instead_of_aborting(tmp_path, monkeypatch):
         sys.excepthook = old_hook
 
 
+def test_settings_hints_render_at_full_height(tmp_path, monkeypatch):
+    """Hints must not be clipped to a 1px strip by the divider stylesheet.
+
+    ``QLabel`` derives from ``QFrame``, so a broad ``QFrame[muted="true"]``
+    rule used to collapse every muted hint (and paint labels like dark bars).
+    """
+    _app_instance()
+    monkeypatch.setattr(rl, "DATA_DIR", tmp_path)
+    store = SqliteStorage(data_dir=tmp_path)
+    win = rl.RakezMainWindow(store)
+    try:
+        win.show()
+        QApplication.processEvents()
+        from PyQt6.QtWidgets import QLabel
+
+        hints = [label for label in win.findChildren(QLabel)
+                 if label.property("muted") is True]
+        assert hints, "settings screen should have muted hint labels"
+        assert all(label.height() >= 10 for label in hints)
+        assert "QFrame[muted=" not in win.styleSheet()
+    finally:
+        win.close()
+        store.close()
+
+
 def test_notion_settings_and_sync_toggle(tmp_path, monkeypatch):
     _app_instance()
     monkeypatch.setattr(rl, "DATA_DIR", tmp_path)
