@@ -1226,12 +1226,12 @@ class RakezMainWindow(QMainWindow):
             bg, panel, border = "#f5f6fa", "#ffffff", "#d7dbe7"
             text, muted, accent, accent2 = "#1f2430", "#6b7280", "#3b6fd4", "#7c3aed"
             btn_bg, hover_text, input_bg = "#eef1f8", "#ffffff", "#ffffff"
-            scroll, card_bg = "#b6bdcd", "#f7f8fc"
+            scroll, card_bg = "#98a1b4", "#f7f8fc"
         else:
             bg, panel, border = "#1a1b26", "#1f2335", "#292e42"
             text, muted, accent, accent2 = "#c0caf5", "#98a1c4", "#7aa2f7", "#bb9af7"
             btn_bg, hover_text, input_bg = "#24283b", "#1a1b26", "#24283b"
-            scroll, card_bg = "#565f89", "#1a1b26"
+            scroll, card_bg = "#7d87ad", "#1a1b26"
         self._muted = muted
         self._scrollbar = scroll
         sidebar_border = "border-left" if is_arabic() else "border-right"
@@ -1638,7 +1638,7 @@ class RakezMainWindow(QMainWindow):
             ("appearance", "🎨 Appearance", self._settings_appearance_section),
             ("widget", "🔳 Floating widget", self._settings_widget_section),
             ("integrations", "🔗 Integrations", self._settings_integrations_section),
-            ("api", "🌐 API", self._settings_api_section),
+            ("api", "🌐 API keys", self._settings_api_section),
             ("cloud", "☁️ Cloud", self._settings_cloud_section),
             ("updates", "⬆️ Updates", self._settings_updates_section),
         )
@@ -1669,6 +1669,15 @@ class RakezMainWindow(QMainWindow):
         self.settings_status.setProperty("muted", True)
         side.addWidget(self.settings_status)
 
+        save_hint = QLabel(
+            "Theme, sound and widget apply live. "
+            "Keys and service fields need Save.")
+        save_hint.setFont(QFont("Segoe UI", 8))
+        save_hint.setWordWrap(True)
+        save_hint.setProperty("muted", True)
+        side.addWidget(save_hint)
+        side.addSpacing(6)
+
         divider = QFrame()
         divider.setObjectName("settingsSidebarLine")
         divider.setFrameShape(QFrame.Shape.VLine)
@@ -1687,6 +1696,10 @@ class RakezMainWindow(QMainWindow):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
+        if content.property("long"):
+            # keep the track visible on sections that continue below the fold
+            scroll.setVerticalScrollBarPolicy(
+                Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         # A readable column instead of full-width rows, centred in the pane so
         # short sections look composed in both LTR and RTL.
         content.setMaximumWidth(720)
@@ -1731,7 +1744,7 @@ class RakezMainWindow(QMainWindow):
 
     def _settings_hint(self, text: str) -> QLabel:
         label = QLabel(text)
-        label.setFont(QFont("Segoe UI", 9))
+        label.setFont(QFont("Segoe UI", 10))
         label.setWordWrap(True)
         label.setProperty("muted", True)
         label.setAlignment(self._text_align())
@@ -1872,8 +1885,8 @@ class RakezMainWindow(QMainWindow):
         body, layout = self._settings_section()
         layout.addWidget(self._settings_heading("Floating widget"))
         layout.addWidget(self._settings_hint(
-            "Shape, size, and transparency of the always-on-top timer. "
-            "Changes preview immediately."))
+            "Shape, size and transparency of the always-on-top timer. "
+            "Changes preview and save immediately."))
 
         layout.addSpacing(6)
         card, cl = self._settings_card()
@@ -1883,15 +1896,14 @@ class RakezMainWindow(QMainWindow):
         self.set_w_spin = QSpinBox()
         self.set_w_spin.setRange(260, 700)
         self.set_w_spin.setValue(int(s.get("widget_w", 370)))
+        self.set_w_spin.valueChanged.connect(self._apply_widget_size)
         size_row.addWidget(self.set_w_spin)
         size_row.addWidget(QLabel("Height:"))
         self.set_h_spin = QSpinBox()
         self.set_h_spin.setRange(90, 320)
         self.set_h_spin.setValue(int(s.get("widget_h", 104)))
+        self.set_h_spin.valueChanged.connect(self._apply_widget_size)
         size_row.addWidget(self.set_h_spin)
-        size_apply = QPushButton("Apply size")
-        size_apply.clicked.connect(self._apply_widget_size)
-        size_row.addWidget(size_apply)
         size_row.addStretch()
         cl.addLayout(size_row)
 
@@ -1950,10 +1962,11 @@ class RakezMainWindow(QMainWindow):
     def _settings_integrations_section(self) -> QWidget:
         s = self.app_settings
         body, layout = self._settings_section()
+        body.setProperty("long", True)
         layout.addWidget(self._settings_heading("Integrations"))
         layout.addWidget(self._settings_hint(
-            "Connect Rakez to the services you already use. "
-            "Tokens and client credentials live under API."))
+            "Connect the services you use — all optional.\n"
+            "1. Save credentials under API.   2. Connect below.   3. Sync."))
 
         keys_row = QHBoxLayout()
         keys_btn = QPushButton("🔑 Open API key settings")
@@ -2109,6 +2122,7 @@ class RakezMainWindow(QMainWindow):
     def _settings_api_section(self) -> QWidget:
         s = self.app_settings
         body, layout = self._settings_section()
+        body.setProperty("long", True)
         layout.addWidget(self._settings_heading("API keys"))
         layout.addWidget(self._settings_hint(
             "Stored locally in settings.json. Press Save settings to apply them."))
@@ -2162,7 +2176,7 @@ class RakezMainWindow(QMainWindow):
 
         # --- local HTTP server ---
         layout.addSpacing(14)
-        card, cl = self._settings_card("Local HTTP API")
+        card, cl = self._settings_card("Local HTTP API (advanced)")
         cl.addWidget(self._settings_hint(
             "A small server on this computer lets other apps read and add "
             "your tasks. It listens on 127.0.0.1 only, so nothing is exposed "
@@ -2217,7 +2231,7 @@ class RakezMainWindow(QMainWindow):
         s = self.app_settings
         account = getattr(self, "_cloud_account_cache", {}) or {}
         body, layout = self._settings_section()
-        layout.addWidget(self._settings_heading("☁️ Rakez Cloud (optional)"))
+        layout.addWidget(self._settings_heading("☁️ Cloud (optional)"))
         layout.addWidget(self._settings_hint(
             "Rakez runs offline by default - nothing leaves this computer. "
             "Sign in to a Rakez Cloud server (yours or your team's) to keep "
@@ -2689,7 +2703,7 @@ class RakezMainWindow(QMainWindow):
         except Exception:
             pass
 
-    def _apply_widget_size(self):
+    def _apply_widget_size(self, *_):
         w, h = self.set_w_spin.value(), self.set_h_spin.value()
         self.floating_widget.set_size(w, h)
         self.app_settings["widget_w"] = w

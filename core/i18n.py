@@ -292,6 +292,11 @@ AR = {
         "ينزّل المثبّت الجديد ويثبّته تلقائيًا",
     "Current version: {v}": "النسخة الحالية: {v}",
     "💾 Save settings": "💾 حفظ الإعدادات",
+    "Theme, sound and widget changes save instantly. Save stores keys and service fields.":
+        "تُحفظ تغييرات المظهر والصوت والودجت فورًا. زر الحفظ يحفظ "
+        "المفاتيح وحقول الخدمات.",
+    "Theme, sound and widget apply live. Keys and service fields need Save.":
+        "المظهر والصوت والودجت تُطبَّق فورًا. المفاتيح وحقول الخدمات تحتاج الحفظ.",
     "✓ saved to settings.json": "✓ تم الحفظ في settings.json",
     "⚠ save failed": "⚠ فشل الحفظ",
 
@@ -302,6 +307,7 @@ AR = {
     "🔳 Floating widget": "🔳 الودجت العائم",
     "🔗 Integrations": "🔗 التكاملات",
     "🌐 API": "🌐 API",
+    "🌐 API keys": "🌐 مفاتيح API",
     "⬆️ Updates": "⬆️ التحديثات",
     "Language and notification sound for the whole app.":
         "اللغة وصوت التنبيه لكل البرنامج.",
@@ -311,8 +317,14 @@ AR = {
         "مظهر اللوحة ولون التمييز المستخدم في كل ركّز.",
     "Shape, size, and transparency of the always-on-top timer. Changes preview immediately.":
         "شكل وحجم وشفافية المؤقت الدائم فوق النوافذ. التغييرات تُعرض فورًا.",
+    "Shape, size and transparency of the always-on-top timer. Changes preview and save immediately.":
+        "شكل وحجم وشفافية المؤقت الدائم فوق النوافذ. التغييرات تُعرض وتُحفظ فورًا.",
     "Connect Rakez to the services you already use. Tokens and client credentials live under API.":
         "اربط ركّز بالخدمات التي تستخدمها. التوكنات وبيانات العميل في قسم API.",
+    "Connect the services you use — all optional.\n"
+    "1. Save credentials under API.   2. Connect below.   3. Sync.":
+        "اربط الخدمات التي تستخدمها — كلها اختيارية.\n"
+        "1. احفظ بيانات الاعتماد في قسم API.   2. اربط من الأسفل.   3. زامن.",
     "🔑 Edit API keys": "🔑 تعديل مفاتيح API",
     "🔑 Open API key settings": "🔑 فتح إعدادات مفاتيح API",
     "Jump to the API section to paste tokens and keys":
@@ -342,6 +354,7 @@ AR = {
     "📅 Google OAuth client": "📅 عميل Google OAuth",
     "✈️ Telegram bot token": "✈️ توكن بوت تلجرام",
     "Local HTTP API": "خادم HTTP المحلي",
+    "Local HTTP API (advanced)": "خادم HTTP المحلي (متقدم)",
     "A small server on this computer lets other apps read and add your tasks. It listens on 127.0.0.1 only, so nothing is exposed to the network.":
         "خادم صغير على هذا الجهاز يتيح لبرامج أخرى قراءة وإضافة مهامك. "
         "يستمع على 127.0.0.1 فقط، فلا شيء مكشوف للشبكة.",
@@ -754,6 +767,7 @@ AR = {
         "احفظ معرّف عميل OAuth وسرّه في قسم API أولًا، ثم فوّض مرة واحدة "
         "هنا. تُرسل المهام الجديدة إلى Google Tasks تلقائيًا.",
     "☁️ Rakez Cloud (optional)": "☁️ ركّز السحابي (اختياري)",
+    "☁️ Cloud (optional)": "☁️ السحابة (اختياري)",
     "Rakez runs offline by default - nothing leaves this computer. Sign in to a Rakez Cloud server (yours or your team's) to keep tasks, projects and focus history in sync across devices.": "ركّز يعمل محليًا بشكل افتراضي — لا تغادر بياناتك هذا الجهاز. سجّل الدخول إلى سيرفر ركّز السحابي (سيرفرك أو سيرفر فريقك) لمزامنة المهام والمشاريع وسجل التركيز بين أجهزتك.",
     "Server URL": "عنوان السيرفر",
     "🔍 Check server": "🔍 فحص السيرفر",

@@ -127,7 +127,7 @@ def test_settings_sidebar_sections_and_api(tmp_path, monkeypatch):
         assert i18n.is_arabic()
         assert win._settings_stack.currentIndex() == 4
         assert win._settings_nav_buttons[0].text() == "⚙️ عام"
-        assert win._settings_nav_buttons[4].text() == "🌐 API"
+        assert win._settings_nav_buttons[4].text() == "🌐 مفاتيح API"
         assert win.api_status_label.text().startswith("الحالة:")
     finally:
         i18n.set_language("en")
