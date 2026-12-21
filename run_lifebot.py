@@ -861,7 +861,12 @@ class FloatingTimerWidget(QWidget):
         self.retro_count.setStyleSheet(f"color: {self.RETRO_RED};")
         self.retro_count.setAlignment(Qt.AlignmentFlag.AlignCenter)
         sv.addWidget(self.retro_count)
-        layout.addWidget(sheet, stretch=1)
+        # the container layout is horizontal for the other designs; stack the
+        # paper sheet above the key bar here so the typewriter reads as a card
+        column = QVBoxLayout()
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(8)
+        column.addWidget(sheet, stretch=1)
         # red typewriter key bar
         keybar = QFrame()
         keybar.setStyleSheet(
@@ -875,7 +880,8 @@ class FloatingTimerWidget(QWidget):
                 "border: 1px solid #2b2b2b; border-radius: 14px; }"
                 "QPushButton:hover { background-color: #ffffff; }")
             kv.addWidget(btn)
-        layout.addWidget(keybar)
+        column.addWidget(keybar)
+        layout.addLayout(column)
         self._refresh_retro_list()
         # mode/category shown via task line; keep refs valid
         self.mode_label.setStyleSheet(f"color: {self.RETRO_RED};")
