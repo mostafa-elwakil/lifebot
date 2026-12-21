@@ -1,0 +1,173 @@
+{
+  "note": "Real Rakez app captures with an isolated demo profile: sample tasks/projects/focus history, no credentials, no network. Window captures are 1280x800; widget captures are transparent PNGs sized to the widget.",
+  "images": [
+    {
+      "state": "Pomodoro tab",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "Task picker, focus/break durations and the start button.",
+      "file": "app-pomodoro-dark.png"
+    },
+    {
+      "state": "Tasks tab",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "Projects with progress, tasks grouped under them, add-task bar and sync buttons.",
+      "file": "app-tasks-dark.png"
+    },
+    {
+      "state": "Hermes AI Coach tab",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "The offline morning plan generated from the demo tasks.",
+      "file": "app-coach-dark.png"
+    },
+    {
+      "state": "Analytics tab",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "7-day focus minutes, task counts, streak and category bars.",
+      "file": "app-analytics-dark.png"
+    },
+    {
+      "state": "Settings / General",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "The General section of Settings.",
+      "file": "app-settings-general-dark.png"
+    },
+    {
+      "state": "Settings / Appearance",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "The Appearance section of Settings.",
+      "file": "app-settings-appearance-dark.png"
+    },
+    {
+      "state": "Settings / Floating widget",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "The Floating widget section of Settings.",
+      "file": "app-settings-widget-dark.png"
+    },
+    {
+      "state": "Settings / Integrations",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "The Integrations section of Settings.",
+      "file": "app-settings-integrations-dark.png"
+    },
+    {
+      "state": "Settings / API keys",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "The API keys section of Settings.",
+      "file": "app-settings-api-dark.png"
+    },
+    {
+      "state": "Settings / Cloud",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "The Cloud section of Settings.",
+      "file": "app-settings-cloud-dark.png"
+    },
+    {
+      "state": "Settings / Updates",
+      "language": "English (LTR)",
+      "theme": "dark (Tokyo Night)",
+      "shows": "The Updates section of Settings.",
+      "file": "app-settings-updates-dark.png"
+    },
+    {
+      "state": "Pomodoro tab",
+      "language": "English (LTR)",
+      "theme": "light (Paper)",
+      "shows": "The pomodoro tab in the light Paper theme.",
+      "file": "app-pomodoro-light.png"
+    },
+    {
+      "state": "Tasks tab",
+      "language": "English (LTR)",
+      "theme": "light (Paper)",
+      "shows": "The tasks tab in the light Paper theme.",
+      "file": "app-tasks-light.png"
+    },
+    {
+      "state": "Analytics tab",
+      "language": "English (LTR)",
+      "theme": "light (Paper)",
+      "shows": "The analytics tab in the light Paper theme.",
+      "file": "app-analytics-light.png"
+    },
+    {
+      "state": "Settings / Appearance",
+      "language": "English (LTR)",
+      "theme": "light (Paper)",
+      "shows": "The Appearance section in the light Paper theme.",
+      "file": "app-settings-appearance-light.png"
+    },
+    {
+      "state": "Settings / Floating widget",
+      "language": "English (LTR)",
+      "theme": "light (Paper)",
+      "shows": "The Floating widget section in the light Paper theme.",
+      "file": "app-settings-widget-light.png"
+    },
+    {
+      "state": "Tasks tab",
+      "language": "Arabic (RTL)",
+      "theme": "light (Paper)",
+      "shows": "The whole Tasks tab mirrored right-to-left in Arabic.",
+      "file": "app-tasks-ar.png"
+    },
+    {
+      "state": "Settings / General",
+      "language": "Arabic (RTL)",
+      "theme": "light (Paper)",
+      "shows": "The General settings section in Arabic, right-to-left.",
+      "file": "app-settings-general-ar.png"
+    },
+    {
+      "file": "widget-glass-pill.png",
+      "state": "Floating widget / pill",
+      "language": "English (LTR)",
+      "theme": "dark",
+      "shows": "The pill floating Pomodoro widget with a running task."
+    },
+    {
+      "file": "widget-neon-card.png",
+      "state": "Floating widget / neon",
+      "language": "English (LTR)",
+      "theme": "dark",
+      "shows": "The neon floating Pomodoro widget with a running task."
+    },
+    {
+      "file": "widget-split-flip.png",
+      "state": "Floating widget / split",
+      "language": "English (LTR)",
+      "theme": "dark",
+      "shows": "The split floating Pomodoro widget with a running task."
+    },
+    {
+      "file": "widget-typewriter.png",
+      "state": "Floating widget / retro",
+      "language": "English (LTR)",
+      "theme": "dark",
+      "shows": "The retro floating Pomodoro widget with a running task."
+    },
+    {
+      "file": "widget-glass-pill-light.png",
+      "state": "Floating widget / pill",
+      "language": "English (LTR)",
+      "theme": "light",
+      "shows": "The pill floating Pomodoro widget with a running task."
+    },
+    {
+      "file": "widget-neon-card-light.png",
+      "state": "Floating widget / neon",
+      "language": "English (LTR)",
+      "theme": "light",
+      "shows": "The neon floating Pomodoro widget with a running task."
+    }
+  ]
+}
