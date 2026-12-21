@@ -118,7 +118,7 @@ Qt 6 needs `libxcb-cursor0` (plus the usual X11/Wayland libraries). Data lives i
 
 Marketing site (GitHub Pages): **https://mostafa-elwakil.github.io/lifebot/** — Arabic version: **/ar/**
 
-Source in [`website/`](website) — an English page at the root and an Arabic RTL page under `ar/`, with a language switch, a modern light/dark design, and automatic download of the latest release.
+Source in [`website/`](website) — an English page at the root and an Arabic RTL page under `ar/`, with a language switch, a calm cream-and-sage design (serif display type, arch hero, glass cards), and automatic download of the latest release.
 
 ---
 
@@ -140,7 +140,7 @@ python -m cli.app add "Design the landing page" --project Website --priority hig
 python -m cli.app projects
 python -m cli.app stats --days 7
 python -m cli.app google-test          # check the Google connection
-python -m pytest tests -q              # 141 tests
+python -m pytest tests -q              # 143 tests
 ```
 
 ---
@@ -319,7 +319,7 @@ Full walkthrough - OAuth apps, HTTPS reverse proxy, backups, troubleshooting:
 ## 🧪 Development and build
 
 ```bash
-python -m pytest tests -q          # 141 tests
+python -m pytest tests -q          # 143 tests
 
 python packaging/build_windows.py  # dist/Rakez.exe
 iscc packaging/Rakez.iss           # dist/Rakez-Setup-<version>.exe
@@ -358,7 +358,7 @@ docs/                 CLOUD.md deployment guide
 config/               config.yaml + prompt.py
 website/              marketing site (GitHub Pages)
 packaging/            PyInstaller + Inno Setup + Linux
-tests/                141 tests
+tests/                143 tests
 ```
 
 ---

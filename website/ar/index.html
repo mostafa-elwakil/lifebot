@@ -1,18 +1,21 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-theme="dark">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Rakez ركّز — بومودورو عائم + مهام ومشاريع + مدرب ذكي</title>
 <meta name="description" content="ركّز: نظام إنتاجية واحد يجمع مؤقت بومودورو عائم فوق كل البرامج، مهام ومشاريع بنسبة إنجاز، مدرب ذكي، ومزامنة ثنائية الاتجاه مع Joplin وGoogle Tasks وNotion. مجاني، بدون تسجيل، وبياناتك على جهازك." />
-<meta name="theme-color" content="#12131c" />
+<meta name="theme-color" content="#FAF9F6" />
 <link rel="icon" href="../assets/icon-256.png" />
 <link rel="apple-touch-icon" href="../assets/icon-256.png" />
 <link rel="canonical" href="https://mostafa-elwakil.github.io/lifebot/ar/" />
 <link rel="alternate" hreflang="ar" href="https://mostafa-elwakil.github.io/lifebot/ar/" />
 <link rel="alternate" hreflang="en" href="https://mostafa-elwakil.github.io/lifebot/" />
 <link rel="alternate" hreflang="x-default" href="https://mostafa-elwakil.github.io/lifebot/" />
-<link rel="stylesheet" href="../styles.css?v=2.5.1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500;1,600&amp;family=Montserrat:wght@400;500;600;700&amp;family=Playfair+Display:wght@500;600;700&amp;family=Cairo:wght@400;500;600;700&amp;family=Amiri:wght@400;700&amp;display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../styles.css?v=2.5.2" />
 
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Rakez ركّز — بومودورو عائم + مهام ومشاريع + مدرب ذكي" />
@@ -38,15 +41,6 @@
   "author": { "@type": "Person", "name": "Mostafa Elwakil" },
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
-</script>
-
-<script>
-  // apply the saved theme before paint to avoid a flash
-  try {
-    var saved = localStorage.getItem("rakez-theme");
-    var sys = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-    document.documentElement.dataset.theme = saved || sys;
-  } catch (e) {}
 </script>
 </head>
 <body>
@@ -74,10 +68,6 @@
     <div class="header-actions">
       <a class="icon-btn lang-btn" href="../" hreflang="en" lang="en"
          aria-label="Switch to English" title="English">EN</a>
-      <button class="icon-btn" id="theme-toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن" title="تبديل المظهر">
-        <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
-        <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.6M12 19.4V22M2 12h2.6M19.4 12H22M4.9 4.9l1.9 1.9M17.2 17.2l1.9 1.9M19.1 4.9l-1.9 1.9M6.8 17.2l-1.9 1.9"/></svg>
-      </button>
       <a class="btn btn-primary btn-sm hide-sm" href="#download">تحميل</a>
       <button class="icon-btn menu-btn" id="menu-toggle" type="button" aria-label="القائمة" aria-expanded="false" aria-controls="nav">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -111,54 +101,27 @@
           </a>
         </div>
         <ul class="hero-meta">
-          <li>✔️ بدون تسجيل</li>
-          <li>✔️ يعمل بدون إنترنت</li>
-          <li>✔️ بياناتك على جهازك</li>
+          <li>بدون تسجيل</li>
+          <li>يعمل بدون إنترنت</li>
+          <li>بياناتك على جهازك</li>
         </ul>
       </div>
 
       <div class="hero-visual">
-        <div class="visual-frame">
-          <div class="visual-topbar">
-            <span class="tl-dot red"></span><span class="tl-dot amber"></span><span class="tl-dot green"></span>
-            <span class="tl-title">Rakez — Focus Session</span>
-          </div>
-          <div class="visual-body">
-            <div class="wdemo" id="hero-demo" data-design="pill">
-              <div class="wd-top">
-                <span class="wd-mode"><i></i> تركيز</span>
-                <span class="wd-cycles"><b class="on"></b><b class="on"></b><b></b><b></b></span>
-              </div>
-              <div class="wd-main">
-                <div class="wd-text">
-                  <p class="wd-task">تصميم الصفحة الرئيسية</p>
-                  <p class="wd-cat">مشروع: الموقع · ٢/٥ مهام</p>
-                </div>
-                <div class="wd-clock" data-clock>24:59</div>
-              </div>
-              <div class="wd-progress"><i style="width:42%"></i></div>
-              <div class="wd-actions">
-                <button type="button" class="wd-play">▶</button>
-                <button type="button">↺</button>
-                <button type="button">＋</button>
-              </div>
-            </div>
-
-            <div class="mini-note">
-              <div class="mini-note-head"><span class="dot"></span> مهمة جديدة في Joplin</div>
-              <p>تصميم الصفحة الرئيسية <span class="tag">#task</span></p>
-              <small>Projects/Lifebot/Tasks · اليوم</small>
-            </div>
-          </div>
+        <div class="arch-glow" aria-hidden="true"></div>
+        <div class="arch-frame">
+          <img class="arch-img" src="../assets/hero-app.png"
+               alt="لوحة تحكم ركّز وفيها المشاريع والمهام، والودجت العائم للمؤقت، وملخص التركيز الأسبوعي"
+               width="1120" height="1260" />
         </div>
-        <div class="float-chip chip-1">🍅 ٤ دورات مكتملة</div>
-        <div class="float-chip chip-2">🔥 Streak: ١٢ يوم</div>
+        <div class="float-chip chip-1"><span class="chip-dot"></span> ٤ دورات مكتملة</div>
+        <div class="float-chip chip-2"><span class="chip-dot sand"></span> سلسلة: ١٢ يومًا</div>
       </div>
     </div>
 
     <div class="container stat-strip">
       <div class="stat"><strong>٤</strong><span>تصاميم للودجت</span></div>
-      <div class="stat"><strong>١٢٢</strong><span>اختبارًا آليًا</span></div>
+      <div class="stat"><strong>١٤٣</strong><span>اختبارًا آليًا</span></div>
       <div class="stat"><strong>٠</strong><span>حساب أو اشتراك</span></div>
       <div class="stat"><strong>٧٤MB</strong><span>حجم المثبّت</span></div>
     </div>
@@ -404,7 +367,7 @@
         <div class="download-side">
           <img src="../assets/icon-512.png" alt="أيقونة Rakez" width="132" height="132" />
           <p class="side-title">ركّز <span>Rakez</span></p>
-          <p class="side-sub">AI Coach &amp; Pomodoro</p>
+          <p class="side-sub">مدرب ذكي وبومودورو</p>
           <ul class="side-list">
             <li>ويندوز ١٠/١١ — ٦٤ بت</li>
             <li>لينكس x86_64 — حزمة deb أو أرشيف</li>
@@ -499,6 +462,6 @@
   </div>
 </footer>
 
-<script src="../main.js?v=2.5.1" defer></script>
+<script src="../main.js?v=2.5.2" defer></script>
 </body>
 </html>

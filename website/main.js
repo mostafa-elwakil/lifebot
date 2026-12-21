@@ -13,45 +13,14 @@
 
   var TEXT = {
     ar: {
-      themeToDark: "تفعيل الوضع الداكن",
-      themeToLight: "تفعيل الوضع الفاتح",
-      dark: "الوضع الداكن",
-      light: "الوضع الفاتح",
       download: "تحميل المثبّت ",
       locale: "ar-EG"
     },
     en: {
-      themeToDark: "Switch to dark mode",
-      themeToLight: "Switch to light mode",
-      dark: "Dark mode",
-      light: "Light mode",
       download: "Download installer ",
       locale: "en-GB"
     }
   }[LANG];
-
-  /* ---------------- theme ---------------- */
-  function setTheme(theme, persist) {
-    root.dataset.theme = theme;
-    if (persist) {
-      try { localStorage.setItem("rakez-theme", theme); } catch (e) {}
-    }
-    var meta = $('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "light" ? "#f5f6fa" : "#12131c");
-    var btn = $("#theme-toggle");
-    if (btn) {
-      btn.setAttribute("aria-label", theme === "light" ? TEXT.themeToDark : TEXT.themeToLight);
-      btn.setAttribute("title", theme === "light" ? TEXT.dark : TEXT.light);
-    }
-  }
-
-  var toggle = $("#theme-toggle");
-  if (toggle) {
-    toggle.addEventListener("click", function () {
-      setTheme(root.dataset.theme === "light" ? "dark" : "light", true);
-    });
-  }
-  setTheme(root.dataset.theme || "dark", false);
 
   /* ---------------- mobile nav ---------------- */
   var menuBtn = $("#menu-toggle");

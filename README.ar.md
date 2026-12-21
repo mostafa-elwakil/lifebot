@@ -116,7 +116,7 @@ cd Rakez-<version>-linux-x86_64
 
 الموقع التسويقي (GitHub Pages): **https://mostafa-elwakil.github.io/lifebot/ar/** — ونسخته الإنجليزية: **/**
 
-المصدر داخل مجلد [`website/`](website) — صفحة إنجليزية في الجذر وصفحة عربية RTL تحت `ar/`، مع زر تبديل لغة، ثيم فاتح/داكن، وتحميل تلقائي لأحدث إصدار.
+المصدر داخل مجلد [`website/`](website) — صفحة إنجليزية في الجذر وصفحة عربية RTL تحت `ar/`، مع زر تبديل لغة، وتصميم هادئ بالكريمي والأخضر المريمية (عناوين بخطوط سيريف، صورة بغلاف قوسي، وبطاقات زجاجية)، وتحميل تلقائي لأحدث إصدار.
 
 ---
 
@@ -138,7 +138,7 @@ python -m cli.app add "تصميم الصفحة" --project Website --priority hig
 python -m cli.app projects
 python -m cli.app stats --days 7
 python -m cli.app google-test          # فحص ربط Google
-python -m pytest tests -q              # 141 اختبارًا
+python -m pytest tests -q              # 143 اختبارًا
 ```
 
 ---
@@ -313,7 +313,7 @@ curl https://cloud.example.com/health
 ## 🧪 التطوير والبناء
 
 ```bash
-python -m pytest tests -q          # 141 اختبارًا
+python -m pytest tests -q          # 143 اختبارًا
 
 python packaging/build_windows.py  # dist/Rakez.exe
 iscc packaging/Rakez.iss           # dist/Rakez-Setup-<version>.exe
@@ -351,7 +351,7 @@ docs/                 دليل النشر CLOUD.md
 config/               config.yaml + prompt.py
 website/              الموقع التسويقي (GitHub Pages)
 packaging/            PyInstaller + Inno Setup + Linux
-tests/                141 اختبارًا
+tests/                143 اختبارًا
 ```
 
 ---
