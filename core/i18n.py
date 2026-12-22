@@ -863,4 +863,66 @@ AR = {
     "requests not installed": "مكتبة requests غير مثبتة",
     "unreachable (is Joplin clipper running on :41184?)":
         "غير متاح (هل يعمل Joplin Web Clipper على المنفذ 41184؟)",
+    # ---- NotchPixel-inspired tools ----
+    "Notch mode": "وضع النوتش",
+    "Notch mode (top center, expands on hover)":
+        "وضع النوتش (أعلى المنتصف، يتوسّع عند المرور بالمؤشر)",
+    "A slim bar at the top of the screen: rest the pointer on it to open the timer card.":
+        "شريط رفيع أعلى الشاشة: مرّر المؤشر عليه لفتح بطاقة المؤقت.",
+    "📋 Clipboard history": "📋 سجل الحافظة",
+    "Save clipboard history (skips password managers)":
+        "حفظ سجل الحافظة (يتجاهل مديري كلمات المرور)",
+    "Copied text is kept locally and encrypted on Windows. Pinned lines stay forever.":
+        "النصوص المنسوخة تُحفظ محليًا ومشفّرة على ويندوز. السطور المثبّتة تبقى للأبد.",
+    "Open clipboard history": "فتح سجل الحافظة",
+    "Clear unpinned": "مسح غير المثبّت",
+    "⌨️ Global shortcuts": "⌨️ اختصارات عامة",
+    "Enable global shortcuts": "تفعيل الاختصارات العامة",
+    "Quick add task:": "إضافة مهمة سريعة:",
+    "Clipboard history:": "سجل الحافظة:",
+    "Shortcuts work from any app (Windows). In-app they always work.":
+        "الاختصارات تعمل من أي برنامج (ويندوز). وداخل التطبيق تعمل دائمًا.",
+    "Quick add task": "إضافة مهمة سريعة",
+    "Quick add": "إضافة سريعة",
+    "Task title... (Enter to add)": "عنوان المهمة... (Enter للإضافة)",
+    "Enter to add · Esc to close": "Enter للإضافة · Esc للإغلاق",
+    "📱 Phone": "📱 الهاتف",
+    "Share to phone": "المشاركة مع الهاتف",
+    "Phone companion": "رفيق الهاتف",
+    "Scan with your phone camera": "امسح الرمز بكاميرا هاتفك",
+    "Same Wi-Fi, no app and no account needed.":
+        "نفس شبكة الواي فاي، بدون تطبيق وبدون حساب.",
+    "The page stops when this window closes.":
+        "تتوقف الصفحة عند إغلاق هذه النافذة.",
+    "Stop sharing": "إيقاف المشاركة",
+    "Start sharing": "بدء المشاركة",
+    "Copy link": "نسخ الرابط",
+    "✓ Link copied": "✓ تم نسخ الرابط",
+    "Could not start the phone share server: {err}":
+        "تعذّر تشغيل خادم المشاركة مع الهاتف: {err}",
+    "Search clipboard...": "ابحث في الحافظة...",
+    "Copy": "نسخ",
+    "Pin": "تثبيت",
+    "Unpin": "إلغاء التثبيت",
+    "Delete": "حذف",
+    "Pin selected": "تثبيت المحدد",
+    "Unpin selected": "إلغاء تثبيت المحدد",
+    "Delete selected": "حذف المحدد",
+    "No clipboard items yet": "لا توجد عناصر في الحافظة بعد",
+    "No matches": "لا توجد نتائج",
+    "Copied": "تم النسخ",
+    "Cleared unpinned clipboard items": "تم مسح عناصر الحافظة غير المثبّتة",
+    "Clipboard history is off — turn it on in Settings → General.":
+        "سجل الحافظة متوقف — فعّله من الإعدادات ← عام.",
+    "Ticker cleared": "تم مسح الشريط",
+    "Ticker sent ({seconds}s): {text}": "تم إرسال الشريط ({seconds} ث): {text}",
+    "Status line": "سطر الحالة",
+    "Next: {title}": "التالي: {title}",
+    "⚡ {text}": "⚡ {text}",
+    "📋 Clipboard": "📋 الحافظة",
+    "Added: {title}": "تمت الإضافة: {title}",
+    "{n} item(s)": "{n} عنصر",
+    "⚠ Invalid shortcut ignored: {key}": "⚠ تم تجاهل اختصار غير صالح: {key}",
+    "⚠ Global shortcut unavailable (used by another app): {keys}. In-app still works.":
+        "⚠ اختصار عام غير متاح (يستخدمه برنامج آخر): {keys}. ويعمل داخل التطبيق.",
 }

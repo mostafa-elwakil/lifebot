@@ -418,6 +418,26 @@ def telegram_poll():
 
 
 @app.command()
+def ticker(text: str = typer.Argument("", help="Message to show on the widget / notch"),
+           seconds: int = typer.Option(10, "--seconds", "-s", min=1, max=3600,
+                                       help="How long the message stays visible"),
+           clear: bool = typer.Option(False, "--clear",
+                                      help="Remove the current ticker message")):
+    """Show a one-line status message on the Rakez widget / notch."""
+    from core.ticker import publish_ticker, clear_ticker
+    if clear:
+        clear_ticker(_data_dir())
+        console.print(f"[green]{tr('Ticker cleared')}[/green]")
+        return
+    try:
+        payload = publish_ticker(_data_dir(), text, seconds, source="cli")
+    except ValueError:
+        console.print(f"[red]{tr('Title must not be empty')}[/red]")
+        raise typer.Exit(1)
+    console.print(f"[green]{tf('Ticker sent ({seconds}s): {text}', seconds=payload['seconds'], text=payload['text'])}[/green]")
+
+
+@app.command()
 def serve(port: int = 8765):
     """Run the local HTTP API (for TestSprite backend runs and integrations)."""
     from core.api import run_server

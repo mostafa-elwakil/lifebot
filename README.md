@@ -25,6 +25,13 @@
 - Focus periods + automatic short/long breaks (long break every 4 cycles), sound alerts, notifications, and a live progress bar.
 - Play/pause, reset, and switch tasks right from the widget.
 
+### 🖥️ Notch mode, clipboard shelf & phone companion
+- **Notch mode**: turn the widget into a slim top-center bar that expands on hover to show the full timer card, inline quick-add and notices. Toggle it in **Settings → Floating widget**.
+- **Global shortcuts**: `Ctrl+Alt+N` opens quick add and `Ctrl+Alt+V` opens clipboard history from any app on Windows; both are customizable and can be disabled in **Settings → General**. In-app shortcuts always work, and a warning appears if Windows or another app already owns a combination.
+- **Encrypted clipboard history**: searchable local clipboard shelf with pinning and *Clear unpinned*. On Windows the text is encrypted at rest with the current user's DPAPI key, and copies flagged by password managers are skipped.
+- **Phone companion over Wi-Fi**: press **📱 Phone** in the header (or the tray menu), scan the QR code with your phone and manage tasks, view focus stats and start/pause/reset the timer from the browser — no app or account needed. Every URL carries a random session token, and the server stops when the dialog closes.
+- **Live ticker**: push a one-line status message to the widget/notch from a script, CI job or API; it expires automatically.
+
 ### 📁 Projects with progress
 - Create **projects**, put tasks inside them, and get the progress automatically: `2/5 (40%)`.
 - Tasks are grouped under each project header, plus a section for ungrouped tasks.
@@ -140,7 +147,7 @@ python -m cli.app add "Design the landing page" --project Website --priority hig
 python -m cli.app projects
 python -m cli.app stats --days 7
 python -m cli.app google-test          # check the Google connection
-python -m pytest tests -q              # 143 tests
+python -m pytest tests -q              # 158 tests
 ```
 
 ---
@@ -232,7 +239,9 @@ Bot commands: `/report` · `/tasks` · `/done N` · `/done id` · `/add title | 
 | 📊 Analytics | Focus stats, categories, and streak |
 | ⚙️ Settings | Sidebar sections: General, Appearance, Floating widget, Integrations, **API** (all keys + the local HTTP server), Updates |
 
-Shortcuts: `Enter` to add a task, `double-click` to complete it.
+Shortcuts: `Enter` to add a task, `double-click` to complete it. Global shortcuts: `Ctrl+Alt+N` quick add, `Ctrl+Alt+V` clipboard history (configurable in **Settings → General**).
+
+The clipboard keeps the newest 200 unpinned lines by default and the phone companion listens on port `8770`; both limits can be changed in `settings.json` (`clipboard_limit`, `share_port`).
 
 ### Command line
 
@@ -253,6 +262,8 @@ python -m cli.app telegram-test                # token check + test message
 python -m cli.app telegram-chat-id             # detect the chat ID
 python -m cli.app telegram-report [--no-send]  # report (and send it)
 python -m cli.app telegram-poll                # run the bot in the terminal
+python -m cli.app ticker "Build passed" --seconds 10  # show a live status line
+python -m cli.app ticker --clear               # remove the status line
 python -m cli.app serve --port 8765
 python -m cli.app --lang ar list               # Arabic output
 ```
@@ -280,6 +291,8 @@ python -m cli.app serve --port 8765
 | `GET /projects/<id>/tasks` | Tasks of a project (`_NO_PROJECT_` for ungrouped) |
 | `GET /sessions` · `POST /sessions` | Focus sessions |
 | `GET /stats?days=7` | Statistics |
+| `POST /ticker` | Show a status line on the widget/notch `{text, seconds?, source?}` |
+| `GET /ticker` | The active ticker message, or `null` |
 
 ---
 
@@ -319,7 +332,7 @@ Full walkthrough - OAuth apps, HTTPS reverse proxy, backups, troubleshooting:
 ## 🧪 Development and build
 
 ```bash
-python -m pytest tests -q          # 143 tests
+python -m pytest tests -q          # 158 tests
 
 python packaging/build_windows.py  # dist/Rakez.exe
 iscc packaging/Rakez.iss           # dist/Rakez-Setup-<version>.exe
@@ -350,15 +363,20 @@ core/
   updater.py          update check/download/install
   api.py              local HTTP API
   cloud.py            optional Rakez Cloud client (sign-in + sync)
+  clipboard.py        encrypted clipboard history + Qt watcher
+  hotkeys.py          global shortcut parser + Windows hotkey manager
+  share_server.py     token-protected phone companion server + QR
+  ticker.py           file-backed live status ticker
   i18n.py             English/Arabic strings + Qt translator
   settings.py         settings and themes
+gui/tools.py          quick capture, clipboard history, phone share dialogs
 cli/app.py            Typer commands
 server/               optional self-hosted sync server (stdlib + Docker)
 docs/                 CLOUD.md deployment guide
 config/               config.yaml + prompt.py
 website/              marketing site (GitHub Pages)
 packaging/            PyInstaller + Inno Setup + Linux
-tests/                143 tests
+tests/                158 tests
 ```
 
 ---

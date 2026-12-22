@@ -3,6 +3,7 @@ import os
 import json
 import tempfile
 import threading
+import time
 import traceback
 import urllib.request
 from datetime import datetime
@@ -13,8 +14,9 @@ try:
 except Exception:
     pass
 
-from PyQt6.QtCore import Qt, QPoint, QTimer, QThread, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QAction, QIcon, QCursor, QPainter, QPen
+from PyQt6.QtCore import Qt, QPoint, QSize, QTimer, QThread, pyqtSignal
+from PyQt6.QtGui import (QColor, QFont, QAction, QIcon, QCursor, QPainter,
+                         QPen, QKeySequence, QShortcut)
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QTabWidget, QVBoxLayout,
     QHBoxLayout, QLabel, QPushButton, QLineEdit, QTextEdit,
@@ -38,6 +40,12 @@ from core.notion import NotionClient
 from core.sync import IntegrationHub
 from core.telegram import TelegramBot
 from core.api import run_server
+from core.clipboard import ClipboardStore, make_clipboard_watcher
+from core.hotkeys import (make_global_hotkeys, parse_hotkey, format_hotkey,
+                          DEFAULT_QUICK_ADD, DEFAULT_CLIPBOARD)
+from core.share_server import ShareServer, DEFAULT_PORT as SHARE_DEFAULT_PORT
+from core.ticker import active_ticker
+from gui.tools import QuickCaptureDialog, ClipboardDialog, ShareDialog
 from core.i18n import (LANGUAGES, detect_language, get_language, is_arabic,
                        set_language, t, tf, translate_tree)
 from core import updater
@@ -314,6 +322,7 @@ class FloatingTimerWidget(QWidget):
     task_added = pyqtSignal(dict)
     widget_size_changed = pyqtSignal(int, int)
     notice_answered = pyqtSignal(object)
+    state_changed = pyqtSignal(dict)
 
     def __init__(self, storage: SqliteStorage):
         super().__init__()
@@ -340,9 +349,26 @@ class FloatingTimerWidget(QWidget):
         self.is_running = False
         self.current_task = "Select a Task"
         self.current_category = "Deep Work"
+        # --- Notch mode (top-center bar that expands on hover) ---
+        self.notch_mode = False
+        self._notch_expanded = False
+        self._pre_notch_size = None
+        self._notch_leave_at = 0.0
+        self._ticker_text = ""
+        self._ticker_until = 0.0
+        self._notch_task_label = None
+        self.ticker_label = None
+        self.next_label = None
+        self.notch_dot = None
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
+        self._notch_hover_timer = QTimer(self)
+        self._notch_hover_timer.setInterval(120)
+        self._notch_hover_timer.timeout.connect(self._poll_notch_hover)
+        self._ticker_timer = QTimer(self)
+        self._ticker_timer.setSingleShot(True)
+        self._ticker_timer.timeout.connect(self._clear_ticker)
         self._init_ui()
 
     @staticmethod
@@ -425,6 +451,9 @@ class FloatingTimerWidget(QWidget):
 
     def set_design(self, design: str):
         self.design = design if design in ("pill", "neon", "split", "retro") else "pill"
+        if self.notch_mode:
+            self._build_design()
+            return
         mw, mh = self.DESIGN_MIN_SIZES[self.design]
         self.setMinimumSize(mw, mh)
         # keep the user's size — only clamp up if below the new minimums
@@ -434,9 +463,204 @@ class FloatingTimerWidget(QWidget):
         self._build_design()
 
     def set_size(self, w: int, h: int):
+        if self.notch_mode:
+            # remember the user's preferred normal size for when notch mode ends
+            self._pre_notch_size = QSize(max(260, int(w)), max(90, int(h)))
+            return
         mw, mh = self.DESIGN_MIN_SIZES.get(self.design, (260, 90))
         self.setMinimumSize(mw, mh)
         self.resize(max(mw, w), max(mh, h))
+
+    # ---------- notch mode ----------
+    def set_notch_mode(self, enabled: bool):
+        """Toggle the NotchPixel-style top-center bar that expands on hover."""
+        enabled = bool(enabled)
+        if enabled == self.notch_mode:
+            if enabled:
+                self._build_design()
+            return
+        if enabled:
+            try:
+                self._pre_notch_size = self.size()
+            except Exception:
+                self._pre_notch_size = None
+            self.notch_mode = True
+            self._notch_expanded = False
+            self._notch_leave_at = 0.0
+            self._notch_hover_timer.start()
+            self._build_design()
+        else:
+            self.notch_mode = False
+            self._notch_expanded = False
+            self._notch_hover_timer.stop()
+            self._notch_leave_at = 0.0
+            self._notch_task_label = None
+            self.ticker_label = None
+            self.next_label = None
+            self.notch_dot = None
+            try:
+                self.setMaximumSize(16777215, 16777215)
+                saved = self._pre_notch_size
+                self._pre_notch_size = None
+                if saved is not None:
+                    mw, mh = self.DESIGN_MIN_SIZES.get(self.design, (300, 130))
+                    self.setMinimumSize(mw, mh)
+                    self.resize(max(mw, saved.width()), max(mh, saved.height()))
+            except Exception:
+                pass
+            self._build_design()
+
+    def _set_notch_expanded(self, expanded: bool):
+        if not self.notch_mode or bool(expanded) == self._notch_expanded:
+            return
+        self._notch_expanded = bool(expanded)
+        self._notch_leave_at = 0.0
+        self._build_design()
+
+    def _apply_notch_geometry(self):
+        """Anchor the notch to the top-center of the primary screen."""
+        if not self.notch_mode:
+            return
+        try:
+            screen = QApplication.primaryScreen()
+            geo = screen.geometry() if screen is not None else None
+            if self._notch_expanded:
+                width = 440
+                self.setMaximumSize(width, 900)
+                self.setMinimumSize(width, 150)
+                lay = self.layout()
+                if lay is not None:
+                    lay.activate()
+                hint = self.sizeHint().height()
+                height = max(190, min(700, int(hint)))
+                self.resize(width, height)
+            else:
+                width, height = 400, 38
+                self.setMinimumSize(width, height)
+                self.setMaximumSize(width, height)
+                self.resize(width, height)
+            if geo is not None:
+                x = geo.x() + (geo.width() - width) // 2
+                self.move(max(geo.x(), x), geo.y())
+        except Exception:
+            pass
+
+    def _poll_notch_hover(self):
+        """Expand when the pointer rests on the bar; collapse when it leaves."""
+        if not self.notch_mode or not self.isVisible():
+            return
+        try:
+            inside = self.frameGeometry().contains(QCursor.pos())
+        except Exception:
+            return
+        now = time.monotonic()
+        if inside:
+            self._notch_leave_at = 0.0
+            if not self._notch_expanded and now >= self._ticker_until:
+                self._set_notch_expanded(True)
+            return
+        if not self._notch_expanded:
+            return
+        try:
+            if self.inline_panel.isVisible() or self.inline_title.hasFocus():
+                return
+            if QApplication.activePopupWidget() is not None:
+                return
+        except Exception:
+            pass
+        if now < self._ticker_until:
+            return
+        if self._notch_leave_at == 0.0:
+            self._notch_leave_at = now + 0.35
+        elif now >= self._notch_leave_at:
+            self._notch_leave_at = 0.0
+            self._set_notch_expanded(False)
+
+    def _refresh_notch_task_text(self):
+        if not self.notch_mode:
+            return
+        active = bool(self._ticker_text) and time.monotonic() < self._ticker_until
+        text = self.current_task
+        if active:
+            text = tf("⚡ {text}", text=self._ticker_text)
+        if self._notch_task_label is not None:
+            shown = text if len(text) <= 48 else text[:47] + "…"
+            self._notch_task_label.setText(shown)
+        if self.ticker_label is not None:
+            self.ticker_label.setVisible(active)
+            if active:
+                self.ticker_label.setText(tf("⚡ {text}", text=self._ticker_text))
+        if self.notch_dot is not None:
+            color = "#9ece6a" if (active or self.is_running) else self.accent
+            self.notch_dot.setStyleSheet(f"color: {color}; font-size: 11px;")
+
+    def _refresh_next_task(self):
+        if getattr(self, "next_label", None) is None:
+            return
+        try:
+            open_tasks = [t for t in self.storage.get_todos() if not t.get("completed")]
+        except Exception:
+            open_tasks = []
+        other = next((t for t in open_tasks if t.get("title") != self.current_task), None)
+        if other is None and open_tasks:
+            other = open_tasks[0]
+        if other is not None:
+            self.next_label.setText(tf("Next: {title}", title=other.get("title", "")))
+            self.next_label.setVisible(True)
+        else:
+            self.next_label.setVisible(False)
+
+    def show_ticker(self, text: str, seconds: int = 10):
+        """Show a one-line status message from a script / API on the widget."""
+        text = " ".join(str(text or "").split()).strip()
+        if not text:
+            return
+        try:
+            seconds = max(1, min(3600, int(seconds)))
+        except (TypeError, ValueError):
+            seconds = 10
+        self._ticker_text = text[:300]
+        self._ticker_until = time.monotonic() + seconds
+        self._ticker_timer.start(seconds * 1000)
+        if self.notch_mode:
+            self._refresh_notch_task_text()
+            if not self._notch_expanded:
+                self._set_notch_expanded(True)
+            else:
+                self._refresh_notch_task_text()
+        else:
+            try:
+                typing = self.inline_panel.isVisible() and self.inline_form.isVisible()
+                if not typing:
+                    self.show_notice(self._ticker_text, timeout_ms=seconds * 1000)
+            except Exception:
+                pass
+
+    def _clear_ticker(self):
+        self._ticker_text = ""
+        self._ticker_until = 0.0
+        if self.notch_mode:
+            self._refresh_notch_task_text()
+
+    def timer_snapshot(self) -> dict:
+        """Thread-safe plain-dict view used by the phone companion page."""
+        return {
+            "mode": self.mode,
+            "task": self.current_task,
+            "category": self.current_category,
+            "running": bool(self.is_running),
+            "remaining": int(self.remaining_seconds),
+            "total": int(self.total_seconds),
+            "pct": self._elapsed_pct(),
+            "cycles": int(self.cycles_done),
+            "ticker": self._ticker_text,
+        }
+
+    def _emit_state(self):
+        try:
+            self.state_changed.emit(self.timer_snapshot())
+        except Exception:
+            pass
 
     def set_sound(self, sound: str):
         from core.settings import SOUND_NAMES
@@ -452,6 +676,8 @@ class FloatingTimerWidget(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if getattr(self, "notch_mode", False):
+            return  # notch geometry is automatic, never overwrite saved size
         try:
             self.widget_size_changed.emit(self.width(), self.height())
         except Exception:
@@ -540,16 +766,24 @@ class FloatingTimerWidget(QWidget):
         self._notice_timer.timeout.connect(self._hide_panel)
 
     def _show_panel(self, form: bool):
+        if self.notch_mode and not self._notch_expanded:
+            self._set_notch_expanded(True)
         self.inline_form.setVisible(form)
         self.inline_notice.setVisible(not form)
         self.inline_panel.setVisible(True)
         self._restyle(True)  # merge visually with the card above
         self._notice_timer.stop()
+        if self.notch_mode:
+            self._apply_notch_geometry()
 
     def _hide_panel(self):
         self._notice_timer.stop()
         self.inline_panel.setVisible(False)
-        self._restyle(False)  # restore full rounded card
+        self._restyle(self.notch_mode)  # restore full rounded card (or notch edge)
+        if self.notch_mode:
+            self._pre_form_size = None
+            self._apply_notch_geometry()
+            return
         # restore pre-form size (auto-grow is temporary)
         try:
             saved = getattr(self, "_pre_form_size", None)
@@ -562,6 +796,8 @@ class FloatingTimerWidget(QWidget):
 
     def show_form(self):
         """Attached quick-add form (replaces the old popup dialog)."""
+        if self.notch_mode and not self._notch_expanded:
+            self._set_notch_expanded(True)
         if not self.inline_panel.isVisible():
             # remember size to restore after add/cancel; grow to fit form
             self._pre_form_size = self.size()
@@ -570,10 +806,13 @@ class FloatingTimerWidget(QWidget):
         self.inline_title.setFocus()
         try:
             QApplication.processEvents()
-            hint = self.sizeHint()
-            self.resize(max(self.width(), self.minimumWidth()), max(self.height(), hint.height()))
+            if not self.notch_mode:
+                hint = self.sizeHint()
+                self.resize(max(self.width(), self.minimumWidth()), max(self.height(), hint.height()))
         except Exception:
             pass
+        if self.notch_mode:
+            self._apply_notch_geometry()
 
     def _submit_inline_task(self):
         title = self.inline_title.text().strip()
@@ -593,6 +832,12 @@ class FloatingTimerWidget(QWidget):
     def show_notice(self, text: str, actions: list | None = None,
                     timeout_ms: int = 6000):
         """Attached notification. actions=[(label, value)]; emits notice_answered."""
+        if self.notch_mode:
+            # keep the notch open for the lifetime of the notice
+            self._ticker_until = max(self._ticker_until,
+                                     time.monotonic() + timeout_ms / 1000.0)
+            if not self._notch_expanded:
+                self._set_notch_expanded(True)
         self._show_panel(form=False)
         self.notice_label.setText(text)
         while self.notice_btns.count():
@@ -606,6 +851,8 @@ class FloatingTimerWidget(QWidget):
                 self.notice_btns.addWidget(btn)
         else:
             self._notice_timer.start(timeout_ms)
+        if self.notch_mode:
+            self._apply_notch_geometry()
 
     def _answer_notice(self, value):
         self._hide_panel()
@@ -701,6 +948,9 @@ class FloatingTimerWidget(QWidget):
         """Rebuild the container content for the active design."""
         if not hasattr(self, "_float_container"):
             return
+        if self.notch_mode:
+            self._build_notch_design()
+            return
         mw, mh = self.DESIGN_MIN_SIZES.get(self.design, (280, 96))
         self.setMinimumSize(mw, mh)
         lay = self._float_container.layout()
@@ -714,10 +964,101 @@ class FloatingTimerWidget(QWidget):
             else Qt.LayoutDirection.LeftToRight)
         self.ring = None
         self.bar = None
+        self._notch_task_label = None
+        self.ticker_label = None
+        self.next_label = None
+        self.notch_dot = None
         {"pill": self._build_pill, "neon": self._build_neon,
          "split": self._build_split, "retro": self._build_retro}[self.design](lay)
         self._refresh_progress()
         translate_tree(self._float_container)
+
+    def _build_notch_design(self):
+        """NotchPixel-style bar: slim when idle, full card on hover."""
+        lay = self._float_container.layout()
+        if lay is not None:
+            _clear_layout(lay)
+        else:
+            lay = QHBoxLayout(self._float_container)
+        self._restyle(True)
+        self._float_container.setLayoutDirection(
+            Qt.LayoutDirection.RightToLeft if is_arabic()
+            else Qt.LayoutDirection.LeftToRight)
+        self.ring = None
+        self.bar = None
+        self._notch_task_label = None
+        self.ticker_label = None
+        self.next_label = None
+        self.notch_dot = None
+        if self._notch_expanded:
+            self._build_notch_expanded(lay)
+        else:
+            self._build_notch_collapsed(lay)
+        self._refresh_progress()
+        translate_tree(self._float_container)
+        self._apply_notch_geometry()
+
+    def _build_notch_collapsed(self, layout):
+        layout.setContentsMargins(14, 3, 10, 5)
+        self._make_task_labels(time_size=13)
+        outer = QVBoxLayout()
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(2)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.notch_dot = QLabel("●")
+        self.notch_dot.setStyleSheet(f"color: {self.accent}; font-size: 11px;")
+        row.addWidget(self.notch_dot)
+        row.addWidget(self.time_label)
+        self._notch_task_label = self.task_label
+        self.task_label.setFont(QFont("Segoe UI", 9))
+        row.addWidget(self.task_label, stretch=1)
+        t, e, a, d, b, r, q = self._make_buttons()
+        t.setFixedSize(26, 20)
+        t.setStyleSheet("QPushButton { padding: 0px; border-radius: 6px; }")
+        row.addWidget(t)
+        self.mode_label.setVisible(False)
+        self.cat_label.setVisible(False)
+        outer.addLayout(row)
+        self.bar = self._make_bar(height=3)
+        outer.addWidget(self.bar)
+        layout.addLayout(outer)
+        self._refresh_notch_task_text()
+        self._update_time_display()
+
+    def _build_notch_expanded(self, layout):
+        layout.setContentsMargins(16, 8, 16, 12)
+        self._make_task_labels(time_size=22)
+        outer = QVBoxLayout()
+        outer.setSpacing(4)
+        top = QHBoxLayout()
+        top.addWidget(self.mode_label)
+        top.addStretch(1)
+        top.addWidget(self.cat_label)
+        outer.addLayout(top)
+        mid = QHBoxLayout()
+        mid.addWidget(self.time_label)
+        mid.addWidget(self.task_label, stretch=1)
+        outer.addLayout(mid)
+        self.bar = self._make_bar(height=6)
+        outer.addWidget(self.bar)
+        t, e, a, d, b, r, q = self._make_buttons()
+        row = QHBoxLayout()
+        for btn in (t, e, a, d, b, r, q):
+            row.addWidget(btn)
+        row.addStretch()
+        outer.addLayout(row)
+        self.ticker_label = QLabel("")
+        self.ticker_label.setProperty("muted", True)
+        self.ticker_label.setWordWrap(True)
+        outer.addWidget(self.ticker_label)
+        self.next_label = QLabel("")
+        self.next_label.setProperty("muted", True)
+        outer.addWidget(self.next_label)
+        layout.addLayout(outer)
+        self._refresh_notch_task_text()
+        self._refresh_next_task()
+        self._update_time_display()
 
     def _build_pill(self, layout):
         """A — Glass Pill: ring + info + time on top, all buttons one bottom row."""
@@ -1011,6 +1352,9 @@ class FloatingTimerWidget(QWidget):
         self._update_time_display()
         self._refresh_retro_list()
         translate_tree(self._float_container)
+        if self.notch_mode:
+            self._refresh_notch_task_text()
+            self._refresh_next_task()
 
     def start_break(self, kind="short_break", minutes: int | None = None):
         if minutes is None:
@@ -1050,6 +1394,8 @@ class FloatingTimerWidget(QWidget):
             self.is_running = True
             self.toggle_btn.setText("⏸")
             self.time_label.setStyleSheet(f"color: {running_color};")
+        self._refresh_notch_task_text()
+        self._emit_state()
 
     def _tick(self):
         if self.remaining_seconds > 0:
@@ -1071,6 +1417,7 @@ class FloatingTimerWidget(QWidget):
             }
             if finished_mode == "focus":
                 self.cycles_done += 1
+            self._emit_state()
             self.session_completed.emit(payload)
 
     def _elapsed_pct(self) -> int:
@@ -1095,13 +1442,21 @@ class FloatingTimerWidget(QWidget):
         secs = self.remaining_seconds % 60
         self.time_label.setText(f"{mins:02d}:{secs:02d}")
         self._refresh_progress()
+        self._emit_state()
 
     def mousePressEvent(self, event):
+        if self.notch_mode:
+            # in notch mode the bar is anchored; dragging would detach it
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton:
             self.drag_position = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             event.accept()
 
     def mouseMoveEvent(self, event):
+        if self.notch_mode:
+            event.accept()
+            return
         if event.buttons() == Qt.MouseButton.LeftButton:
             self.move(event.globalPosition().toPoint() - self.drag_position)
             event.accept()
@@ -1110,6 +1465,8 @@ class FloatingTimerWidget(QWidget):
 class RakezMainWindow(QMainWindow):
     # background pull of remote completions → GUI refresh on the main thread
     remote_sync_finished = pyqtSignal(dict)
+    # phone companion requests arrive on an HTTP thread; hop to the GUI thread
+    phone_timer_action = pyqtSignal(str)
 
     def __init__(self, storage: SqliteStorage):
         super().__init__()
@@ -1177,6 +1534,35 @@ class RakezMainWindow(QMainWindow):
         self.floating_widget.quit_requested.connect(self._quit_app)
         self.floating_widget.task_added.connect(self._on_widget_task_added)
         self.floating_widget.widget_size_changed.connect(self._on_widget_resized)
+        self.floating_widget.state_changed.connect(self._on_widget_state)
+        self._timer_state = self.floating_widget.timer_snapshot()
+        self.phone_timer_action.connect(self._on_phone_timer_action)
+        # NotchPixel-inspired tools: clipboard history, global hotkeys,
+        # status ticker from scripts, and the phone companion page.
+        self._clipboard_store = ClipboardStore(
+            DATA_DIR, limit=int(self.app_settings.get("clipboard_limit", 200)))
+        self._clipboard_watcher = make_clipboard_watcher(
+            self._clipboard_store,
+            enabled=bool(self.app_settings.get("clipboard_enabled", True)),
+            parent=self)
+        self._quick_capture = None
+        self._clipboard_dialog = None
+        self._share_dialog = None
+        self._share_server = None
+        self._hotkeys = make_global_hotkeys(self)
+        self._hotkeys.activated.connect(self._on_hotkey)
+        self._hotkey_failures = []
+        self._last_ticker_id = ""
+        self._ticker_timer = QTimer(self)
+        self._ticker_timer.setInterval(1000)
+        self._ticker_timer.timeout.connect(self._poll_ticker)
+        self._ticker_timer.start()
+        self._quick_shortcut = QShortcut(QKeySequence("Ctrl+Alt+N"), self)
+        self._quick_shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        self._quick_shortcut.activated.connect(self.show_quick_capture)
+        self._clip_shortcut = QShortcut(QKeySequence("Ctrl+Alt+V"), self)
+        self._clip_shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        self._clip_shortcut.activated.connect(self.show_clipboard_history)
         self._settings_save_timer = QTimer(self)
         self._settings_save_timer.setSingleShot(True)
         self._settings_save_timer.timeout.connect(
@@ -1212,12 +1598,13 @@ class RakezMainWindow(QMainWindow):
         self.floating_widget.set_size(self.app_settings.get("widget_w", 370),
                                       self.app_settings.get("widget_h", 104))
         self.floating_widget.set_opacity(self.app_settings.get("opacity", 95))
-        self.floating_widget._build_design()
-        self.floating_widget._build_design()
+        self.floating_widget.set_notch_mode(
+            bool(self.app_settings.get("notch_mode", False)))
 
         self._init_ui()
         self._apply_theme()
         self._init_tray()
+        self._register_hotkeys()
         # Telegram: background long polling + the daily report ticker
         self._start_telegram_polling()
         self._telegram_daily_timer = QTimer(self)
@@ -1379,6 +1766,10 @@ class RakezMainWindow(QMainWindow):
         self._init_ui()
         self._apply_theme()
         self._refresh_telegram_status()
+        self._update_hotkey_status()
+        if getattr(self, "_share_server", None) is not None:
+            self._share_server.set_lang(code)
+        self._discard_tool_dialogs()
         try:
             self.floating_widget._build_design()
             translate_tree(self.floating_widget)
@@ -1407,9 +1798,21 @@ class RakezMainWindow(QMainWindow):
 
         toggle_float_btn = QPushButton("📌 Show/Hide Floating")
         toggle_float_btn.clicked.connect(self.toggle_floating)
+        quick_btn = QPushButton("⚡ Quick add")
+        quick_btn.setToolTip("Quick add task (Ctrl+Alt+N)")
+        quick_btn.clicked.connect(self.show_quick_capture)
+        clip_btn = QPushButton("📋 Clipboard")
+        clip_btn.setToolTip("📋 Clipboard history (Ctrl+Alt+V)")
+        clip_btn.clicked.connect(self.show_clipboard_history)
+        phone_btn = QPushButton("📱 Phone")
+        phone_btn.setToolTip("Phone companion")
+        phone_btn.clicked.connect(self.show_phone_share)
 
         header.addWidget(self.title_label)
         header.addStretch()
+        header.addWidget(quick_btn)
+        header.addWidget(clip_btn)
+        header.addWidget(phone_btn)
         header.addWidget(toggle_float_btn)
         layout.addLayout(header)
 
@@ -1836,6 +2239,53 @@ class RakezMainWindow(QMainWindow):
         sound_row.addWidget(sound_test)
         sound_row.addStretch()
         cl.addLayout(sound_row)
+
+        cl.addSpacing(10)
+        cl.addWidget(QLabel("📋 Clipboard history"))
+        self.clipboard_check = QCheckBox(
+            "Save clipboard history (skips password managers)")
+        self.clipboard_check.setChecked(bool(s.get("clipboard_enabled", True)))
+        cl.addWidget(self.clipboard_check)
+        cl.addWidget(self._settings_hint(
+            "Copied text is kept locally and encrypted on Windows. "
+            "Pinned lines stay forever."))
+        clip_row = QHBoxLayout()
+        clip_open = QPushButton("📋 Open clipboard history")
+        clip_open.setToolTip("Browse, search, pin and copy past clipboard items")
+        clip_open.clicked.connect(self.show_clipboard_history)
+        clip_clear = QPushButton("🧹 Clear unpinned")
+        clip_clear.setToolTip("Remove every clipboard item that is not pinned")
+        clip_clear.clicked.connect(self._clear_clipboard_unpinned)
+        clip_row.addWidget(clip_open)
+        clip_row.addWidget(clip_clear)
+        clip_row.addStretch()
+        cl.addLayout(clip_row)
+
+        cl.addSpacing(10)
+        cl.addWidget(QLabel("⌨️ Global shortcuts"))
+        self.hotkeys_check = QCheckBox("Enable global shortcuts")
+        self.hotkeys_check.setChecked(bool(s.get("hotkeys_enabled", True)))
+        cl.addWidget(self.hotkeys_check)
+        hk_row = QHBoxLayout()
+        hk_row.addWidget(QLabel("Quick add task:"))
+        self.hotkey_add_edit = QLineEdit(
+            s.get("hotkey_quick_add", DEFAULT_QUICK_ADD))
+        self.hotkey_add_edit.setMaximumWidth(170)
+        self.hotkey_add_edit.setPlaceholderText(DEFAULT_QUICK_ADD)
+        hk_row.addWidget(self.hotkey_add_edit)
+        hk_row.addWidget(QLabel("Clipboard history:"))
+        self.hotkey_clip_edit = QLineEdit(
+            s.get("hotkey_clipboard", DEFAULT_CLIPBOARD))
+        self.hotkey_clip_edit.setMaximumWidth(170)
+        self.hotkey_clip_edit.setPlaceholderText(DEFAULT_CLIPBOARD)
+        hk_row.addWidget(self.hotkey_clip_edit)
+        hk_row.addStretch()
+        cl.addLayout(hk_row)
+        cl.addWidget(self._settings_hint(
+            "Shortcuts work from any app (Windows). In-app they always work."))
+        self.hotkey_status_label = self._settings_hint("")
+        self.hotkey_status_label.setVisible(False)
+        cl.addWidget(self.hotkey_status_label)
         layout.addWidget(card)
         layout.addStretch(1)
         return body
@@ -1961,6 +2411,16 @@ class RakezMainWindow(QMainWindow):
         op_row.addWidget(self.opacity_spin)
         op_row.addStretch()
         cl.addLayout(op_row)
+
+        cl.addSpacing(10)
+        self.notch_check = QCheckBox("Notch mode (top center, expands on hover)")
+        self.notch_check.setToolTip(
+            "A slim bar at the top of the screen: rest the pointer on it to open the timer card.")
+        self.notch_check.setChecked(bool(s.get("notch_mode", False)))
+        self.notch_check.toggled.connect(self._apply_notch_mode)
+        cl.addWidget(self.notch_check)
+        cl.addWidget(self._settings_hint(
+            "A slim bar at the top of the screen: rest the pointer on it to open the timer card."))
         layout.addWidget(card)
         layout.addStretch(1)
         return body
@@ -2227,7 +2687,9 @@ class RakezMainWindow(QMainWindow):
         cl.addWidget(self.api_status_label)
         cl.addWidget(self._settings_hint(
             "Endpoints: GET /health · GET|POST /tasks · PUT|DELETE /tasks/<id> · "
-            "GET|POST /projects · GET|POST /sessions · GET /stats"))
+            "GET|POST /projects · GET|POST /sessions · GET /stats · "
+            "POST|GET /ticker (status line on the widget; CLI: "
+            "python -m cli.app ticker \"Build passed\" --seconds 10)"))
         layout.addWidget(card)
         layout.addStretch(1)
         self._refresh_api_status()
@@ -2756,6 +3218,249 @@ class RakezMainWindow(QMainWindow):
         play_done_sound(QApplication.instance(),
                         self.sound_combo.currentData() or "Default beep")
 
+    # ---- NotchPixel-inspired tools ----
+    def _apply_notch_mode(self, checked: bool):
+        enabled = bool(checked)
+        self.floating_widget.set_notch_mode(enabled)
+        self.app_settings["notch_mode"] = enabled
+        save_settings(DATA_DIR, self.app_settings)
+        if enabled and not self.floating_widget.isVisible():
+            self.floating_widget.show()
+        if enabled:
+            self.floating_widget._apply_notch_geometry()
+
+    def _tool_theme(self) -> tuple[bool, str]:
+        return (getattr(self, "theme", "dark") != "light",
+                self.app_settings.get("accent", "#7aa2f7"))
+
+    @staticmethod
+    def _qt_hotkey_spec(spec: str, default: str) -> str:
+        """Convert a Rakez hotkey spec into a QKeySequence-compatible string."""
+        normalized = format_hotkey(spec) if parse_hotkey(spec) is not None else default
+        parts = ["Meta" if part.lower() in ("win", "super", "cmd", "meta") else part
+                 for part in normalized.split("+")]
+        return "+".join(parts)
+
+    def _apply_in_app_shortcuts(self):
+        """Keep in-app shortcuts in sync with the configured global shortcuts."""
+        try:
+            quick = self._qt_hotkey_spec(
+                self.app_settings.get("hotkey_quick_add") or DEFAULT_QUICK_ADD,
+                DEFAULT_QUICK_ADD)
+            clip = self._qt_hotkey_spec(
+                self.app_settings.get("hotkey_clipboard") or DEFAULT_CLIPBOARD,
+                DEFAULT_CLIPBOARD)
+            self._quick_shortcut.setKey(QKeySequence(quick))
+            self._clip_shortcut.setKey(QKeySequence(clip))
+        except Exception:
+            pass
+
+    def _update_hotkey_status(self):
+        label = getattr(self, "hotkey_status_label", None)
+        if label is None:
+            return
+        failures = list(getattr(self, "_hotkey_failures", []))
+        if not failures or not self.app_settings.get("hotkeys_enabled", True):
+            label.setText("")
+            label.setVisible(False)
+            return
+        names = {"quick_add": "hotkey_quick_add", "clipboard": "hotkey_clipboard"}
+        keys = []
+        for name in failures:
+            spec = self.app_settings.get(names.get(name, ""), "") or ""
+            keys.append(format_hotkey(spec) if spec else name)
+        label.setText(tf("⚠ Global shortcut unavailable (used by another app): {keys}. "
+                         "In-app still works.", keys=", ".join(keys)))
+        label.setVisible(True)
+
+    def _register_hotkeys(self):
+        self._apply_in_app_shortcuts()
+        hk = getattr(self, "_hotkeys", None)
+        if hk is None:
+            return
+        try:
+            hk.unregister_all()
+        except Exception:
+            pass
+        self._hotkey_failures = []
+        if not self.app_settings.get("hotkeys_enabled", True):
+            self._update_hotkey_status()
+            return
+        specs = (
+            ("quick_add", "hotkey_quick_add", DEFAULT_QUICK_ADD),
+            ("clipboard", "hotkey_clipboard", DEFAULT_CLIPBOARD),
+        )
+        for name, key, default in specs:
+            spec = self.app_settings.get(key) or default
+            if not hk.register(name, spec):
+                self._hotkey_failures.append(name)
+        self._update_hotkey_status()
+
+    def _on_hotkey(self, name: str):
+        if name == "quick_add":
+            self.show_quick_capture()
+        elif name == "clipboard":
+            self.show_clipboard_history()
+
+    def _discard_tool_dialogs(self):
+        """Close cached quick-add / clipboard dialogs (language or theme changed)."""
+        for attr in ("_quick_capture", "_clipboard_dialog"):
+            dialog = getattr(self, attr, None)
+            if dialog is not None:
+                try:
+                    dialog.close()
+                    dialog.deleteLater()
+                except Exception:
+                    pass
+                setattr(self, attr, None)
+
+    def _tool_dialog_stale(self, attr: str) -> bool:
+        key = (*self._tool_theme(), get_language())
+        dialog = getattr(self, attr, None)
+        if dialog is None:
+            return False
+        if getattr(dialog, "_tool_key", None) != key:
+            try:
+                dialog.close()
+                dialog.deleteLater()
+            except Exception:
+                pass
+            setattr(self, attr, None)
+            return True
+        return False
+
+    def show_quick_capture(self):
+        dark, accent = self._tool_theme()
+        self._tool_dialog_stale("_quick_capture")
+        if self._quick_capture is None:
+            self._quick_capture = QuickCaptureDialog(
+                self.storage, dark, accent, parent=self)
+            self._quick_capture._tool_key = (dark, accent, get_language())
+            self._quick_capture.task_added.connect(self._on_quick_capture_added)
+        self._quick_capture.popup()
+
+    def _on_quick_capture_added(self, todo: dict):
+        self._load_todos_list()
+        self._refresh_task_dropdown()
+        try:
+            self.floating_widget._refresh_next_task()
+            self.floating_widget._refresh_retro_list()
+        except Exception:
+            pass
+        self._notify(t("Rakez"),
+                     tf("Added: {title}", title=todo.get("title", "")))
+
+    def show_clipboard_history(self):
+        if not self.app_settings.get("clipboard_enabled", True):
+            self._notify(t("Rakez"), t(
+                "Clipboard history is off — turn it on in Settings → General."))
+            return
+        dark, accent = self._tool_theme()
+        self._tool_dialog_stale("_clipboard_dialog")
+        if self._clipboard_dialog is None:
+            self._clipboard_dialog = ClipboardDialog(
+                self._clipboard_store, self._clipboard_watcher,
+                dark, accent, parent=self)
+            self._clipboard_dialog._tool_key = (dark, accent, get_language())
+        self._clipboard_dialog.open_dialog()
+
+    def _clear_clipboard_unpinned(self):
+        try:
+            self._clipboard_store.clear(keep_pinned=True)
+        except Exception:
+            pass
+        if self._clipboard_dialog is not None:
+            try:
+                self._clipboard_dialog._refresh()
+            except Exception:
+                pass
+        self._notify(t("Rakez"), t("Cleared unpinned clipboard items"))
+
+    def _ensure_share_server(self) -> ShareServer:
+        if self._share_server is None:
+            try:
+                port = int(self.app_settings.get("share_port", SHARE_DEFAULT_PORT))
+            except (TypeError, ValueError):
+                port = SHARE_DEFAULT_PORT
+            self._share_server = ShareServer(
+                store=self.storage, data_dir=DATA_DIR, port=port,
+                lang=get_language(),
+                get_timer=lambda: self._timer_state,
+                control_timer=lambda action: self.phone_timer_action.emit(action))
+        else:
+            self._share_server.set_lang(get_language())
+        return self._share_server
+
+    def show_phone_share(self):
+        session = self._ensure_share_server()
+        dark, accent = self._tool_theme()
+        if self._share_dialog is not None:
+            try:
+                self._share_dialog.close()
+            except Exception:
+                pass
+        self._share_dialog = ShareDialog(session, dark, accent, parent=self)
+        self._share_dialog.show()
+        self._share_dialog.raise_()
+        self._share_dialog.activateWindow()
+
+    def _stop_share_server(self):
+        if self._share_dialog is not None:
+            try:
+                self._share_dialog.close()
+            except Exception:
+                pass
+            self._share_dialog = None
+        if self._share_server is not None:
+            try:
+                self._share_server.stop()
+            except Exception:
+                pass
+
+    def _on_widget_state(self, snapshot: dict):
+        self._timer_state = dict(snapshot)
+
+    def _on_phone_timer_action(self, action: str):
+        """Run a timer command that arrived from the phone page (GUI thread)."""
+        w = self.floating_widget
+        try:
+            if action == "toggle":
+                w.toggle_timer()
+            elif action == "start":
+                if not w.is_running:
+                    w.toggle_timer()
+            elif action == "pause":
+                if w.is_running:
+                    w.toggle_timer()
+            elif action == "reset":
+                w.reset_timer()
+            self._timer_state = w.timer_snapshot()
+        except Exception:
+            pass
+
+    def _poll_ticker(self):
+        """Show new ticker messages published by the API or the CLI."""
+        try:
+            payload = active_ticker(DATA_DIR)
+        except Exception:
+            payload = None
+        if not payload:
+            return
+        ticker_id = str(payload.get("id") or "")
+        if not ticker_id or ticker_id == self._last_ticker_id:
+            return
+        self._last_ticker_id = ticker_id
+        text = str(payload.get("text") or "")
+        try:
+            seconds = int(payload.get("seconds") or 10)
+        except (TypeError, ValueError):
+            seconds = 10
+        try:
+            self.floating_widget.show_ticker(text, seconds)
+        except Exception:
+            pass
+        self._notify(t("Rakez"), text)
+
     # ---- Telegram ----
     def _telegram_settings_from_ui(self) -> dict:
         """Read the Telegram row from Settings (empty dict when not built yet)."""
@@ -3129,6 +3834,26 @@ class RakezMainWindow(QMainWindow):
             self.cloud_url_edit.setText(s["cloud_url"])
             self._update_cloud_timer()
         s.update(self._telegram_settings_from_ui())
+        if hasattr(self, "notch_check"):
+            s["notch_mode"] = bool(self.notch_check.isChecked())
+        if hasattr(self, "clipboard_check"):
+            s["clipboard_enabled"] = bool(self.clipboard_check.isChecked())
+        if hasattr(self, "hotkeys_check"):
+            s["hotkeys_enabled"] = bool(self.hotkeys_check.isChecked())
+        invalid_hotkey = ""
+        if hasattr(self, "hotkey_add_edit"):
+            hk_add = self.hotkey_add_edit.text().strip() or DEFAULT_QUICK_ADD
+            if parse_hotkey(hk_add) is None:
+                invalid_hotkey = hk_add
+                hk_add = s.get("hotkey_quick_add", DEFAULT_QUICK_ADD)
+            hk_clip = self.hotkey_clip_edit.text().strip() or DEFAULT_CLIPBOARD
+            if parse_hotkey(hk_clip) is None:
+                invalid_hotkey = invalid_hotkey or hk_clip
+                hk_clip = s.get("hotkey_clipboard", DEFAULT_CLIPBOARD)
+            self.hotkey_add_edit.setText(format_hotkey(hk_add))
+            self.hotkey_clip_edit.setText(format_hotkey(hk_clip))
+            s["hotkey_quick_add"] = format_hotkey(hk_add)
+            s["hotkey_clipboard"] = format_hotkey(hk_clip)
         ok = save_settings(DATA_DIR, s)
         # apply instantly — no restart, no .env
         if s["gemini_key"]:
@@ -3157,6 +3882,14 @@ class RakezMainWindow(QMainWindow):
         self.floating_widget.set_background(s["background"])
         self.floating_widget.set_size(s["widget_w"], s["widget_h"])
         self.floating_widget.set_opacity(s["opacity"])
+        self.floating_widget.set_notch_mode(bool(s.get("notch_mode", False)))
+        if hasattr(self, "_clipboard_watcher"):
+            self._clipboard_watcher.set_enabled(bool(s.get("clipboard_enabled", True)))
+        if hasattr(self, "_clipboard_store"):
+            self._clipboard_store.set_limit(int(s.get("clipboard_limit", 200)))
+        self._register_hotkeys()
+        if getattr(self, "_share_server", None) is not None:
+            self._share_server.set_lang(get_language())
         self.opacity_spin.blockSignals(True)
         self.opacity_spin.setValue(int(s["opacity"]))
         self.opacity_spin.blockSignals(False)
@@ -3167,8 +3900,12 @@ class RakezMainWindow(QMainWindow):
         if self._api_server is not None and s.get("api_port") != old_api_port:
             self._stop_api_server()
             self._start_api_server()
-        self.settings_status.setText(t("✓ saved to settings.json") if ok
-                                     else t("⚠ save failed"))
+        if invalid_hotkey:
+            self.settings_status.setText(
+                tf("⚠ Invalid shortcut ignored: {key}", key=invalid_hotkey))
+        else:
+            self.settings_status.setText(t("✓ saved to settings.json") if ok
+                                         else t("⚠ save failed"))
 
     def _apply_google_creds_from_ui(self) -> bool:
         """Pick up Client ID/Secret typed in Settings (no Save needed) and persist."""
@@ -3367,6 +4104,16 @@ class RakezMainWindow(QMainWindow):
                 except Exception:
                     pass
                 menu = QMenu()
+                quick_act = QAction(t("Quick add task"), self)
+                quick_act.triggered.connect(self.show_quick_capture)
+                clip_act = QAction(t("📋 Clipboard history"), self)
+                clip_act.triggered.connect(self.show_clipboard_history)
+                phone_act = QAction(t("Share to phone"), self)
+                phone_act.triggered.connect(self.show_phone_share)
+                menu.addAction(quick_act)
+                menu.addAction(clip_act)
+                menu.addAction(phone_act)
+                menu.addSeparator()
                 show_act = QAction(t("Show Dashboard"), self)
                 show_act.triggered.connect(self.show_dashboard)
                 quit_act = QAction(t("Quit"), self)
@@ -3391,7 +4138,10 @@ class RakezMainWindow(QMainWindow):
             self.floating_widget.hide()
         else:
             self.floating_widget.show()
-            self.floating_widget.move(self.x() + self.width() - 390, self.y() + 60)
+            if getattr(self.floating_widget, "notch_mode", False):
+                self.floating_widget._apply_notch_geometry()
+            else:
+                self.floating_widget.move(self.x() + self.width() - 390, self.y() + 60)
 
     def show_dashboard(self):
         self.show()
@@ -3401,6 +4151,10 @@ class RakezMainWindow(QMainWindow):
         """Refresh lists when a task is quick-added or completed from the widget."""
         self._load_todos_list()
         self._refresh_task_dropdown()
+        try:
+            self.floating_widget._refresh_next_task()
+        except Exception:
+            pass
 
     def _on_widget_resized(self, w: int, h: int):
         """Mirror corner-resize dimensions into the Settings tab (debounced save)."""
@@ -3426,6 +4180,26 @@ class RakezMainWindow(QMainWindow):
             pass
         try:
             self._stop_api_server()
+        except Exception:
+            pass
+        try:
+            self._stop_share_server()
+        except Exception:
+            pass
+        try:
+            self._clipboard_watcher.stop()
+        except Exception:
+            pass
+        try:
+            self._hotkeys.unregister_all()
+        except Exception:
+            pass
+        try:
+            self._ticker_timer.stop()
+        except Exception:
+            pass
+        try:
+            self._clipboard_store.close()
         except Exception:
             pass
         try:
@@ -3866,7 +4640,10 @@ def main():
     QTimer.singleShot(2000, lambda: _safe_update_check(window))
 
     window.floating_widget.show()
-    window.floating_widget.move(120, 120)
+    if window.floating_widget.notch_mode:
+        window.floating_widget._apply_notch_geometry()
+    else:
+        window.floating_widget.move(120, 120)
 
     print("✓ Rakez is now running on your screen!")
     sys.exit(app.exec())

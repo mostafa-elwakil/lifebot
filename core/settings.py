@@ -38,6 +38,14 @@ DEFAULTS = {
     "cloud_url": "",
     "cloud_enabled": False,
     "cloud_last_sync": "",
+    # --- NotchPixel-inspired tools ---
+    "notch_mode": False,              # top-center bar that expands on hover
+    "hotkeys_enabled": True,          # system-wide quick add / clipboard
+    "hotkey_quick_add": "Ctrl+Alt+N",
+    "hotkey_clipboard": "Ctrl+Alt+V",
+    "clipboard_enabled": True,        # keep a local, encrypted clipboard history
+    "clipboard_limit": 200,           # unpinned lines kept
+    "share_port": 8770,               # phone companion page (LAN)
 }
 
 ACCENTS = {
@@ -161,6 +169,21 @@ def load_settings(data_dir: str | Path) -> dict:
     cfg["notion_token"] = str(cfg.get("notion_token") or "").strip()
     cfg["notion_database_id"] = str(cfg.get("notion_database_id") or "").strip()
     cfg["auto_sync"] = bool(cfg.get("auto_sync", True))
+    cfg["notch_mode"] = bool(cfg.get("notch_mode", False))
+    cfg["hotkeys_enabled"] = bool(cfg.get("hotkeys_enabled", True))
+    cfg["clipboard_enabled"] = bool(cfg.get("clipboard_enabled", True))
+    for key, default in (("hotkey_quick_add", "Ctrl+Alt+N"),
+                         ("hotkey_clipboard", "Ctrl+Alt+V")):
+        value = str(cfg.get(key) or "").strip() or default
+        cfg[key] = value
+    try:
+        cfg["clipboard_limit"] = max(10, min(2000, int(cfg.get("clipboard_limit", 200))))
+    except (TypeError, ValueError):
+        cfg["clipboard_limit"] = 200
+    try:
+        cfg["share_port"] = max(1024, min(65535, int(cfg.get("share_port", 8770))))
+    except (TypeError, ValueError):
+        cfg["share_port"] = 8770
     return cfg
 
 

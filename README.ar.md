@@ -25,6 +25,13 @@
 - فترات تركيز + بريك قصير/طويل تلقائي (كل 4 دورات)، أصوات تنبيه، إشعارات، ونسبة تقدم حية.
 - تشغيل/إيقاف، إعادة ضبط، تبديل المهمة من داخل الودجت نفسه.
 
+### 🖥️ وضع النوتش + حافظة النصوص + رفيق الهاتف
+- **وضع النوتش (Notch)**: يحوّل الودجت إلى شريط رفيع أعلى منتصف الشاشة يتوسّع عند مرور المؤشر عليه ليعرض بطاقة المؤقت كاملة والإضافة السريعة والتنبيهات. فعّله من **Settings → Floating widget**.
+- **اختصارات عامة**: `Ctrl+Alt+N` يفتح الإضافة السريعة و`Ctrl+Alt+V` يفتح سجل الحافظة من أي برنامج على ويندوز؛ يمكن تخصيصهما أو تعطيلهما من **Settings → General**. الاختصارات داخل التطبيق تعمل دائمًا، ويظهر تحذير إذا كان الاختصار محجوزًا من ويندوز أو برنامج آخر.
+- **سجل حافظة مشفّر**: سجل محلي قابل للبحث مع التثبيت و**Clear unpinned**. على ويندوز يُشفَّر النص أثناء التخزين بمفتاح DPAPI الخاص بحساب المستخدم، وتُتجاهل النسخ التي تضعها برامج كلمات المرور.
+- **رفيق الهاتف عبر Wi-Fi**: اضغط **📱 Phone** في الأعلى (أو من قائمة النظام)، امسح رمز QR بهاتفك، ثم أضف المهام أو أتمّها أو شاهد إحصاءات التركيز وشغّل/أوقف/صفّر المؤقت من المتصفح — بدون تطبيق ولا حساب. كل رابط يحمل توكن جلسة عشوائيًا، والسيرفر يتوقف عند إغلاق النافذة.
+- **شريط الحالة الحيّ (Ticker)**: أرسل رسالة سطر واحد إلى الودجت/النوتش من سكربت أو CI أو الـ API وتختفي تلقائيًا.
+
 ### 📁 مشاريع ومهام بنسبة إنجاز
 - أنشئ **مشاريع** وضع فيها المهام، ويُحسب التقدم تلقائيًا: `2/5 (40%)`.
 - تجميع المهام تحت عنوان كل مشروع + قسم للمهام غير المصنفة.
@@ -138,7 +145,7 @@ python -m cli.app add "تصميم الصفحة" --project Website --priority hig
 python -m cli.app projects
 python -m cli.app stats --days 7
 python -m cli.app google-test          # فحص ربط Google
-python -m pytest tests -q              # 143 اختبارًا
+python -m pytest tests -q              # 158 اختبارًا
 ```
 
 ---
@@ -229,7 +236,9 @@ joplin:
 | 📊 Analytics | إحصاءات التركيز والتصنيفات وStreak |
 | ⚙️ Settings | أقسام جانبية: عام، المظهر، الودجت العائم، التكاملات، **API** (كل المفاتيح + خادم HTTP المحلي)، التحديثات |
 
-اختصارات: `Enter` لإضافة مهمة، `double-click` لإتمامها.
+اختصارات: `Enter` لإضافة مهمة، `double-click` لإتمامها. الاختصارات العامة: `Ctrl+Alt+N` للإضافة السريعة و`Ctrl+Alt+V` لسجل الحافظة (قابلة للتخصيص من **Settings → General**).
+
+يحتفظ سجل الحافظة افتراضيًا بأحدث 200 سطر غير مثبّت، ويستمع رفيق الهاتف على المنفذ `8770`؛ يمكن تغيير القيمتين من `settings.json` (`clipboard_limit` و`share_port`).
 
 ### سطر الأوامر
 
@@ -250,6 +259,8 @@ python -m cli.app telegram-test                # فحص التوكن + رسال�
 python -m cli.app telegram-chat-id             # اكتشاف معرّف المحادثة
 python -m cli.app telegram-report [--no-send]  # التقرير (وإرساله إلى تلجرام)
 python -m cli.app telegram-poll                # تشغيل البوت في الطرفية
+python -m cli.app ticker "Build passed" --seconds 10  # شريط حالة حيّ
+python -m cli.app ticker --clear               # إزالة شريط الحالة
 python -m cli.app serve --port 8765
 ```
 
@@ -276,6 +287,8 @@ python -m cli.app serve --port 8765
 | `GET /projects/<id>/tasks` | مهام مشروع (و`_NO_PROJECT_` لغير المصنفة) |
 | `GET /sessions` · `POST /sessions` | جلسات التركيز |
 | `GET /stats?days=7` | الإحصاءات |
+| `POST /ticker` | عرض شريط حالة على الودجت/النوتش `{text, seconds?, source?}` |
+| `GET /ticker` | رسالة الشريط النشطة أو `null` |
 
 ---
 
@@ -313,7 +326,7 @@ curl https://cloud.example.com/health
 ## 🧪 التطوير والبناء
 
 ```bash
-python -m pytest tests -q          # 143 اختبارًا
+python -m pytest tests -q          # 158 اختبارًا
 
 python packaging/build_windows.py  # dist/Rakez.exe
 iscc packaging/Rakez.iss           # dist/Rakez-Setup-<version>.exe
@@ -344,14 +357,19 @@ core/
   updater.py          فحص/تنزيل/تثبيت التحديثات
   api.py              HTTP API محلي
   cloud.py            عميل ركّز السحابي (دخول + مزامنة) — اختياري
+  clipboard.py        سجل حافظة مشفّر + مراقب Qt
+  hotkeys.py          محلل الاختصارات + مدير اختصارات ويندوز العامة
+  share_server.py     سيرفر رفيق الهاتف المحمي بالتوكن + QR
+  ticker.py           شريط الحالة الحيّ عبر ملف
   settings.py         الإعدادات والثيمات
+gui/tools.py          حوارات الإضافة السريعة وسجل الحافظة ورفيق الهاتف
 cli/app.py            أوامر Typer
 server/               سيرفر المزامنة الاختياري (بايثون قياسي + Docker)
 docs/                 دليل النشر CLOUD.md
 config/               config.yaml + prompt.py
 website/              الموقع التسويقي (GitHub Pages)
 packaging/            PyInstaller + Inno Setup + Linux
-tests/                143 اختبارًا
+tests/                158 اختبارًا
 ```
 
 ---

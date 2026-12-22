@@ -12,6 +12,8 @@ Endpoints (JSON):
     GET  /sessions         -> {"sessions": [...]}
     POST /sessions         {"task": str, "category"?, "duration_min"?, "kind"?}
     GET  /stats?days=7
+    POST /ticker           {"text": str, "seconds"?: int}   (show a status line on the widget)
+    GET  /ticker           -> {"ticker": {...} | null}
 
 Auth: if env API_TOKEN is set, every request needs
 `Authorization: Bearer <token>` (this is what TestSprite injects as the
@@ -23,10 +25,12 @@ from __future__ import annotations
 import json
 import os
 import threading
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
 from .storage import SqliteStorage
+from .ticker import active_ticker, publish_ticker, clear_ticker
 
 API_TOKEN_ENV = "API_TOKEN"
 PROJECT_PLACEHOLDER = "_NO_PROJECT_"  # route-safe placeholder for "no project"
@@ -171,6 +175,18 @@ class ApiHandler(BaseHTTPRequestHandler):
                 except ValueError:
                     days = 7
                 self._send(200, self.store.stats(days=days))
+            elif method == "POST" and parts == ["ticker"]:
+                data = self._read_json()
+                try:
+                    payload = publish_ticker(
+                        self.server.data_dir, data.get("text", ""),
+                        data.get("seconds", 10), data.get("source", "api"))
+                except ValueError as err:
+                    self._send(400, {"error": str(err)[:200]})
+                    return
+                self._send(201, payload)
+            elif method == "GET" and parts == ["ticker"]:
+                self._send(200, {"ticker": active_ticker(self.server.data_dir)})
             else:
                 self._send(404, {"error": "not found"})
         except Exception as e:  # never leak a traceback as HTML
@@ -189,6 +205,8 @@ def run_server(port: int = 8765, data_dir=None, block: bool = True, store=None):
         store = SqliteStorage(data_dir=data_dir) if data_dir else SqliteStorage()
     server = ThreadingHTTPServer(("127.0.0.1", port), ApiHandler)
     server.store = store  # type: ignore[attr-defined]
+    # ticker messages live next to the database so the GUI can poll them
+    server.data_dir = Path(getattr(store, "data_dir", data_dir or "data"))
     if block:
         server.serve_forever()
         return server, None
