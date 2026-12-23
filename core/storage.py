@@ -342,7 +342,8 @@ class SqliteStorage:
     @_locked
     def update_todo(self, todo_id_or_title: str, fields: dict) -> dict | None:
         """Update whitelisted fields; returns the updated todo or None."""
-        allowed = {"title", "category", "priority", "completed", "project_id"}
+        allowed = {"title", "category", "priority", "completed", "project_id",
+                   "estimate_pomodoros"}
         row = self.get_todo(todo_id_or_title)
         if row is None:
             return None
@@ -350,6 +351,11 @@ class SqliteStorage:
         for k, v in fields.items():
             if k not in allowed:
                 continue
+            if k == "estimate_pomodoros":
+                try:
+                    v = max(1, int(v))
+                except (TypeError, ValueError):
+                    continue
             if k == "project_id":
                 v = str(v or "").strip()
                 if v and self.get_project(v) is None:

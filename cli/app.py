@@ -569,5 +569,13 @@ def _save_cfg(cfg: dict) -> None:
     save_settings(_data_dir(), cfg)
 
 
+try:
+    from notch.cli import notch_app as _notch_cli
+    if _notch_cli is not None:
+        app.add_typer(_notch_cli, name="notch", help="Rakez Notch commands")
+except Exception:
+    pass
+
+
 if __name__ == "__main__":
     app()

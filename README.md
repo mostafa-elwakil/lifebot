@@ -32,6 +32,16 @@
 - **Phone companion over Wi-Fi**: press **📱 Phone** in the header (or the tray menu), scan the QR code with your phone and manage tasks, view focus stats and start/pause/reset the timer from the browser — no app or account needed. Every URL carries a random session token, and the server stops when the dialog closes.
 - **Live ticker**: push a one-line status message to the widget/notch from a script, CI job or API; it expires automatically.
 
+### 🕳️ Rakez Notch — standalone NotchPixel-style shell
+- A separate Windows app (`run_rakez_notch.py`, builds to `dist/RakezNotch/RakezNotch.exe`) that lives as a top-center notch/island overlay modelled on NotchPixel: a 400 px dark card with a blurred album-art music card, a 40 px icon toolbar of **11 tabs** (Music, Web, Notifications, Shelf, Clipboard, Widgets, **Rakez**, Controls, Launcher, Deck, Call) and a gear that opens a separate **800×740 settings window** with 16 pages (General, Accessibility, Appearance, Island, Taskbar, Panels, Widgets, Rakez, Wallpaper, Calls, Streaming, Gaming, AI agents, Tools, Keys, About), live preview and search.
+- **Music**: now-playing from Windows media sessions (SMTC) with artwork, blurred album tint on the card, seek and volume. **Web**: quick sites and the Rakez dashboard. **Notifications**: live Windows toasts with clear-all. **Shelf**: drag files onto the notch or upload them from your phone through a token-protected page with a QR code.
+- **Clipboard**: searchable clipboard history with snippets and grid/list toggle. **Widgets**: calendar, focus timer (shared with the main Rakez timer), weather and live CPU/GPU/RAM stats. **Controls**: brightness and volume pill sliders, Wi-Fi/Bluetooth/Night light/Focus/Mute/Battery tiles and power mode switch.
+- **Launcher**: screenshot, snip and screen recording plus configurable app slots. **Deck**: phone control deck with QR code. **Call**: mic mute, audio devices, camera preview and call presets.
+- **Rakez built in**: the sparkle tab embeds full Rakez inside the notch — **Tasks** (quick add with category/priority/project, make current, mark done, clear done, delete), **Projects** (create/delete with live progress), **Focus** (inline Pomodoro timer with duration steppers, cycle counter and automatic session logging), **Coach** (morning plan, daily review, unblock a snag via Gemini or offline), **Stats** (today chips, 7-day focus chart, category breakdown and recent sessions), **Reminders** (add, snooze 5 min, complete, delete) and **Sync** (status for Gemini coach, Joplin, Notion, Google Tasks, Telegram and Rakez Cloud, manual sync, dashboard/settings shortcuts). The Web tab's `rakez` shortcut and the tray menu jump straight to this tab; **Settings → Rakez** holds the Gemini key, focus lengths, sync credentials and resting-pill options.
+- **Resting pill**: compact black pill at the top edge that expands on hover into the full card; in hidden mode the window stays fully transparent and click-through until the mouse dwells on the tiny top-centre hotspot under the webcam (on by default). It can also show the running focus countdown and the current task, rotating through the open tasks every few seconds (**Settings → Rakez**).
+- Six themes (`black`, `glass`, `graphite`, `ocean`, `rose`, `sand`), notch/island styles, per-app rules, fullscreen-game strip mode, global hotkeys, optional custom taskbar and system tray.
+- Local HTTP API (`--api`, port `8773`) and CLI: `python -m cli.app notch status|tile|clear-tiles|notify|ticker|remind|reminders|run`.
+
 ### 📁 Projects with progress
 - Create **projects**, put tasks inside them, and get the progress automatically: `2/5 (40%)`.
 - Tasks are grouped under each project header, plus a section for ungrouped tasks.
@@ -137,6 +147,7 @@ cd lifebot
 pip install -r requirements.txt
 cp .env.example .env        # optional — fill in what you need
 python run_lifebot.py       # GUI
+python run_rakez_notch.py   # Rakez Notch (standalone NotchPixel-style shell)
 ```
 
 Try the CLI:
@@ -147,7 +158,7 @@ python -m cli.app add "Design the landing page" --project Website --priority hig
 python -m cli.app projects
 python -m cli.app stats --days 7
 python -m cli.app google-test          # check the Google connection
-python -m pytest tests -q              # 158 tests
+python -m pytest tests -q              # 176 tests
 ```
 
 ---
@@ -332,16 +343,17 @@ Full walkthrough - OAuth apps, HTTPS reverse proxy, backups, troubleshooting:
 ## 🧪 Development and build
 
 ```bash
-python -m pytest tests -q          # 158 tests
+python -m pytest tests -q          # 176 tests
 
 python packaging/build_windows.py  # dist/Rakez.exe
+python packaging/build_notch.py    # dist/RakezNotch/RakezNotch.exe (add --onefile for a portable single exe)
 iscc packaging/Rakez.iss           # dist/Rakez-Setup-<version>.exe
 
 # Optional: sign both binaries with the Mostafa Elwakil certificate
 powershell -ExecutionPolicy Bypass -File packaging\sign_windows.ps1 -Path dist\Rakez.exe,dist\Rakez-Setup-*.exe
 ```
 
-- The current version lives in: `core/updater.py` (`APP_VERSION`), `packaging/Rakez.iss`, `packaging/version_info.txt`.
+- The current version lives in: `core/updater.py` (`APP_VERSION`), `packaging/Rakez.iss`, `packaging/version_info.txt`; Rakez Notch lives in `notch/__init__.py` and `packaging/version_info_notch.txt`.
 - **GitHub Actions** builds and tests the installer on every new **tag** (`v*`), signs it when the
   `SIGNING_PFX_BASE64` / `SIGNING_PFX_PASSWORD` secrets exist, and publishes it to Releases.
 - The marketing site is published automatically from `website/` via GitHub Pages.
@@ -351,6 +363,8 @@ powershell -ExecutionPolicy Bypass -File packaging\sign_windows.ps1 -Path dist\R
 
 ```
 run_lifebot.py        GUI (PyQt6) + floating widget
+run_rakez_notch.py    Rakez Notch launcher (standalone NotchPixel-style shell)
+notch/                Rakez Notch: services, GUI tabs, servers, CLI
 core/
   models.py           task models
   storage.py          SQLite + projects + JSON migration
@@ -376,7 +390,7 @@ docs/                 CLOUD.md deployment guide
 config/               config.yaml + prompt.py
 website/              marketing site (GitHub Pages)
 packaging/            PyInstaller + Inno Setup + Linux
-tests/                158 tests
+tests/                176 tests
 ```
 
 ---
